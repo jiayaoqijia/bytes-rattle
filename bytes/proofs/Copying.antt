@@ -1,0 +1,62 @@
+-- Copyright 2026 The bytes-rattle Authors
+-- SPDX-License-Identifier: GPL-3.0-only
+
+-- One step of `copy_to_slice`: it writes `step` more bytes of what is left, after the `done` that it has written.
+mod Copying where
+
+from Prim.Native.Nat use ℕ, ◌+◌, ◌-◌, ◌≤◌
+from native.List use
+    drop, length, length-append, length-drop, length-take_of_le, take, take-add, take-append, take-append_of_le,
+    take-take
+from std.List use List, ◌++◌
+from Rattle.core.specs.Traits.Cmp use least, nat_cmp
+from std.Path use ap, sym, ◌∙◌, ◌≡◌
+
+-- The take of a take.
+taken : (m n : ℕ) (l : List ℕ) → m ≤ n → take m (take n l) ≡ take m l
+taken m n l small = take-take m n l ∙ ap (λ k. take k l) (omega small)
+
+taken_all : (m n : ℕ) (l : List ℕ) → n ≤ m → take m (take n l) ≡ take n l
+taken_all m n l small = take-take m n l ∙ ap (λ k. take k l) (omega small)
+
+pub copied : (D all src : List ℕ) (done step count : ℕ)
+    → length D ≡ count → done + step ≤ count → step ≤ length src
+    → src ≡ take (length src) (drop done all)
+    → take done D ≡ take done all
+    → (length (take done D ++ (take step src ++ drop step (drop done D))) ≡ count)
+      × (take (done + step) (take done D ++ (take step src ++ drop step (drop done D))) ≡ take (done + step) all)
+copied D all src done step count long fits short from_left prefix =
+    let front : length (take done D) ≡ done = length-take_of_le done D (omega (long, fits)) in
+    let piece : length (take step src) ≡ step = length-take_of_le step src short in
+    let rest : length (drop step (drop done D)) ≡ count - done - step =
+        length-drop step (drop done D) ∙ ap (λ k. k - step) (length-drop done D ∙ ap (λ k. k - done) long) in
+    let sizes : length (take done D ++ (take step src ++ drop step (drop done D))) ≡ count =
+        length-append (take done D) (take step src ++ drop step (drop done D))
+        ∙ ap (λ k. length (take done D) + k) (length-append (take step src) (drop step (drop done D)))
+        ∙ omega (front, piece, rest, fits) in
+    let A = take done D in
+    let B = take step src ++ drop step (drop done D) in
+    let one : take (done + step) (A ++ B) ≡ take (done + step) A ++ take (done + step - length A) B =
+        take-append (done + step) A B in
+    let two : take (done + step) A ≡ A = taken_all (done + step) done D (omega fits) in
+    let three : done + step - length A ≡ step = omega (front, fits) in
+    let four : take step B ≡ take step (take step src) =
+        take-append_of_le step (take step src) (drop step (drop done D)) (omega piece) in
+    let five : take step (take step src) ≡ take step (drop done all) =
+        taken step step src (omega short)
+        ∙ ap (take step) from_left
+        ∙ taken step (length src) (drop done all) short in
+    let written : take (done + step) (A ++ B) ≡ take (done + step) all =
+        one
+        ∙ ap (λ it. it ++ take (done + step - length A) B) two
+        ∙ ap (λ k. A ++ take k B) three
+        ∙ ap (λ it. A ++ it) (four ∙ five)
+        ∙ ap (λ it. it ++ take step (drop done all)) prefix
+        ∙ sym (take-add done step all) in
+    (sizes, written)
+
+pub least_le : (a b : ℕ) → (least nat_cmp a b ≤ a) × (least nat_cmp a b ≤ b)
+least_le a b = (grind, grind)
+
+pub joined : {a a' b b' : List ℕ} → a ≡ a' → b ≡ b' → a ++ b ≡ a' ++ b'
+joined {a' = a'} {b = b} one two = ap (λ it. it ++ b) one ∙ ap (λ it. a' ++ it) two

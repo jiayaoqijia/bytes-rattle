@@ -1,0 +1,49 @@
+-- Copyright 2026 The bytes-rattle Authors
+-- SPDX-License-Identifier: GPL-3.0-only
+
+-- `Buf::copy_to_slice`: each turn of its loop copies the next bytes of a chunk to the next places of `dst`.
+from RattleGenerated.Prelude use ThisTarget
+mod Buffering {𝓁} ⦃this_target : ThisTarget⦄ where
+
+from Prim.Native.Nat use ◌+◌, ◌-◌, ◌≤◌
+use Rattle.bytes.crate.needs {𝓁} as needs
+from Rattle.bytes.crate.proofs.Copying use copied, joined, least_le
+from native.List use drop, drop-drop, length, take
+from std.List use ◌++◌
+from std.Path use ap, sym, ◌∙◌, ◌≡◌
+
+pub buf-Buf-copy_to_slice-loop-done-preserved : needs.buf-Buf-copy_to_slice-loop-done-preserved-goal
+buf-Buf-copy_to_slice-loop-done-preserved generics known =
+    let left = generics.Self-Buf.left in
+    let all = left known.args.self.old in
+    let inv = known.loop-done.invariant in
+    let D = known.loop-done.dst in
+    let src = known.chunk-src.result.now in
+    let done = known.loop-done.done in
+    let step = known.min-step.result in
+    let count = known.len-count.result in
+    let small = least_le known.len.result (count - done) in
+    let is_least = known.min-step.ensures.value in
+    let len_is = known.len.ensures.value in
+    let test = known.loop-done-test.is in
+    let fits : done + step ≤ count = omega (small.1, is_least, test) in
+    let short : step ≤ length src = omega (small.0, is_least, len_is) in
+    let from_left : src ≡ take (length src) (drop done all) =
+        known.chunk-src.ensures.value ∙ ap (λ l. take (length src) l) inv.4 in
+    let out : known.borrow-split_at_mut.new ≡ take done D ++ (take step src ++ drop step (drop done D)) =
+        known.end-value-3 ∙ known.split_at_mut.ensures.writes_back
+        ∙ joined (known.end-value-2.0 ∙ known.split_at_mut.ensures.front)
+            (known.end-value-2.1.0 ∙ known.split_at_mut-2.ensures.writes_back
+              ∙ joined (known.end-value.0 ∙ known.copy_from_slice.ensures.value ∙ known.split_at.ensures.front)
+                  (known.end-value.1.0 ∙ known.split_at_mut-2.ensures.rest
+                    ∙ ap (drop step) known.split_at_mut.ensures.rest)) in
+    let step_done = copied D all src done step count inv.1 fits short from_left inv.3 in
+    let now_done = known.done.is in
+    ( omega (now_done, fits)
+    , ap length out ∙ step_done.0
+    , inv.2
+    , ap (λ k. take k known.borrow-split_at_mut.new) now_done ∙ ap (take (done + step)) out ∙ step_done.1
+        ∙ ap (λ k. take k all) (sym now_done)
+    , known.advance.ensures.value ∙ ap (drop step) inv.4 ∙ drop-drop step done all
+        ∙ ap (λ k. drop k all) (sym now_done)
+    )

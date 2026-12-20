@@ -1,0 +1,32 @@
+-- Copyright 2026 The bytes-rattle Authors
+-- SPDX-License-Identifier: GPL-3.0-only
+
+-- What a block owns and lends names no thread, so it may go to another, and several may read it.
+
+from RattleGenerated.Prelude use ThisTarget
+mod Threads {𝓁} ⦃this_target : ThisTarget⦄ where
+from Prim.Native.Nat use ℕ
+use Rattle.bytes.crate.goals {𝓁} as goals
+from Rattle.bytes.specs.Block use Byte
+from Rattle.core.specs.Lemmas.Threads.Threadless {𝓁} use in_core, in_rooms
+from Rattle.std.specs.Lemmas.Threadless {𝓁} use in_std
+from RattleLanguage.Value use Pointer
+from RattleTypes.Rules.Threadless {𝓁} use
+    by_shape, in_shared_places
+from RattleOwnership.Marking {𝓁} use IsSync
+from RattleOwnership.Lifetime use Lifetime
+from std.List use List
+from RattleOwnership.Model use Model
+
+pub block-Block-threads-by_hand : goals.block-Block-threads
+block-Block-threads-by_hand D K _ =
+    let instance declarations = D in
+    let rooms = λ (p : Pointer) (n : ℕ). in_rooms {K = K} Byte p n in
+    (hlevel (by_shape, rooms, in_core, in_std), hlevel by_shape, λ _. hlevel (by_shape, rooms, in_core, in_std))
+
+pub block-View-threads-by_hand : goals.block-View-threads
+block-View-threads-by_hand D K _ =
+    let instance declarations = D in
+    let is_sync : IsSync K Byte = hlevel by_shape in
+    let places = λ (κ : Lifetime) (p : Pointer) (all : List Model). in_shared_places {K = K} Byte κ p all is_sync in
+    (hlevel (by_shape, places), hlevel (by_shape, places), λ _. hlevel (by_shape, places))

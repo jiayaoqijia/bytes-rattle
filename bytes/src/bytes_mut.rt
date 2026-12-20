@@ -1,0 +1,678 @@
+// Copyright 2026 The bytes-rattle Authors
+// SPDX-License-Identifier: GPL-3.0-only
+
+//! `BytesMut`: a handle to bytes that only it may change.
+//!
+//! A handle starts with a vector of its own. The first split turns that vector into a block, which the handles that
+//! the split makes share. Each of them then has its own piece of the block, which only it can read or write.
+
+use core::cmp;
+use core::marker::Model;
+use core::ops::{DerefSlice, DerefSliceMut};
+use crate::block::{Block, Piece};
+use crate::bytes::{Bytes, Token};
+use std::alloc::out_of_memory;
+use std::mem;
+use std::sync::Arc;
+
+/// Bytes that only this handle may change, with room for more.
+///
+/// A contract sees a `specs.Buffer`: the list of the bytes, and the capacity, how many bytes it has room for without
+/// growing.
+#[derive(Drop)]
+pub struct BytesMut {
+    store: Store,
+}
+
+impl Model for BytesMut {
+    ghost Value = { specs.Buffer };
+    ghost BytesMut = { λ store. store };
+}
+
+#[derive(Drop)]
+enum Store {
+    /// A vector of its own, whose bytes from `start` on are the handle's. It has room for `cap` bytes in all.
+    /// `original` is the capacity that it started with, rounded as the crate does.
+    Owned {
+        vec: Vec<u8>,
+        start: usize,
+        cap: usize,
+        original: usize,
+        ghost inside: { start ≤ length vec },
+        ghost roomy: { length vec ≤ cap },
+        ghost fits: { 2 * cap < 2 ^ usize_bits },
+    },
+    /// A piece of a block, whose first `len` bytes are the handle's. The rest of the piece is room. `from` is where
+    /// the piece starts in the block.
+    Shared {
+        piece: Piece,
+        block: Arc<Block>,
+        from: usize,
+        len: usize,
+        original: usize,
+        ghost home: { piece.home ≡ block },
+        ghost at: { from ≡ piece.from },
+        ghost full: { len ≤ length piece.bytes },
+        ghost within: { piece.from + length piece.bytes ≤ specs.size_of block },
+        ghost fits: { 2 * specs.size_of block < 2 ^ usize_bits },
+    },
+    /// No bytes and no room, in a buffer that was split. Its handles share a token, as the crate's share an empty
+    /// block, so that one can tell whether it is the last.
+    Hollow { token: Arc<Token>, original: usize },
+}
+
+impl Model for Store {
+    ghost Value = { specs.Buffer };
+    ghost Owned = { λ vec start cap _. specs.buffer (drop start vec) (cap - start) };
+    ghost Shared = { λ piece _ _ len _. specs.buffer (take len piece.bytes) (length piece.bytes) };
+    ghost Hollow = { λ _ _. specs.buffer [] 0 };
+}
+
+/// The capacity that the crate keeps from a vector's: none below 1 KiB, and otherwise a power of two up to 64 KiB.
+#[inline]
+fn original_of(cap: usize) -> usize {
+    if cap >= 65536 {
+        65536
+    } else if cap >= 32768 {
+        32768
+    } else if cap >= 16384 {
+        16384
+    } else if cap >= 8192 {
+        8192
+    } else if cap >= 4096 {
+        4096
+    } else if cap >= 2048 {
+        2048
+    } else if cap >= 1024 {
+        1024
+    } else {
+        0
+    }
+}
+
+impl Store {
+    #[inline]
+    fn empty() -> Store
+        ensures { result ≡ specs.buffer [] 0 }
+    {
+        Store::Owned { vec: Vec::new(), start: 0, cap: 0, original: 0 }
+    }
+}
+
+/// Lends a vector's memory to a block, and gives the piece from `start` up to `cap`. The vector grows to `cap`
+/// bytes first, so that the piece has room.
+fn lend(mut vec: Vec<u8>, start: usize, cap: usize) -> (Piece, Arc<Block>)
+    requires { start ≤ length vec }
+    requires { length vec ≤ cap }
+    requires { 0 < cap }
+    requires { 2 * cap < 2 ^ usize_bits }
+    ensures { result.0.home ≡ result.1 }
+    ensures { result.0.from ≡ start }
+    ensures { take (length vec - start) result.0.bytes ≡ drop start vec }
+    ensures { length result.0.bytes ≡ cap - start }
+    ensures { specs.size_of result.1 ≡ cap }
+{
+    vec.resize(cap, 0);
+    let (block, whole) = Block::lend(vec);
+    let (_, mine) = whole.split(start, &block);
+    (mine, Arc::new(block))
+}
+
+/// Cuts a store at `at`: the front keeps the bytes before it, and the back has those from it on.
+fn cut(store: Store, at: usize) -> (Store, Store)
+    requires { at ≤ store.capacity }
+    ensures { result.0 ≡ specs.buffer (take at store.bytes) at }
+    ensures { result.1 ≡ specs.buffer (drop at store.bytes) (store.capacity - at) }
+{
+    match store {
+        Store::Owned { vec, start, cap, original } => {
+            if cap == 0 {
+                // The crate makes even an empty vector shared here.
+                let token = Arc::new(Token);
+                return (Store::Hollow { token: Arc::clone(&token), original }, Store::Hollow { token, original });
+            }
+            let len = vec.len() - start;
+            let (piece, block) = lend(vec, start, cap);
+            cut_shared(piece, block, start, len, original, at)
+        }
+        Store::Shared { piece, block, from, len, original } => cut_shared(piece, block, from, len, original, at),
+        Store::Hollow { token, original } => {
+            (Store::Hollow { token: Arc::clone(&token), original }, Store::Hollow { token, original })
+        }
+    }
+}
+
+fn cut_shared(piece: Piece, block: Arc<Block>, from: usize, len: usize, original: usize, at: usize) -> (Store, Store)
+    requires { piece.home ≡ block }
+    requires { from ≡ piece.from }
+    requires { len ≤ length piece.bytes }
+    requires { piece.from + length piece.bytes ≤ specs.size_of block }
+    requires { 2 * specs.size_of block < 2 ^ usize_bits }
+    requires { at ≤ length piece.bytes }
+    ensures { result.0 ≡ specs.buffer (take at (take len piece.bytes)) at }
+    ensures { result.1 ≡ specs.buffer (drop at (take len piece.bytes)) (length piece.bytes - at) }
+{
+    let (front, back) = piece.split(at, &block);
+    let other = Arc::clone(&block);
+    let kept = cmp::min(len, at);
+    (
+        Store::Shared { piece: front, block, from, len: kept, original },
+        Store::Shared { piece: back, block: other, from: from + at, len: len - kept, original },
+    )
+}
+
+/// The crate's rule for a handle that is the only one of its vector: the bytes of `vec` from `start` on are its own,
+/// with room up to `cap`. That may be less than the vector's capacity, once the handles that had the rest are gone.
+fn reserve_owned(
+    mut vec: Vec<u8>,
+    start: usize,
+    cap: usize,
+    original: usize,
+    additional: usize,
+    allocate: bool,
+) -> (Store, bool)
+    requires { start ≤ length vec }
+    requires { length vec ≤ cap }
+    requires { 2 * cap < 2 ^ usize_bits }
+    ensures { result.0.bytes ≡ drop start vec }
+    ensures { result.1 ≡ true → length vec - start + additional ≤ result.0.capacity }
+    ensures { result.1 ≡ false → result.0 ≡ specs.buffer (drop start vec) (cap - start) }
+    ensures { allocate ≡ true → result.1 ≡ true }
+{
+    let len = vec.len() - start;
+    let new_cap = match len.checked_add(additional) {
+        Some(new_cap) => new_cap,
+        None => {
+            if !allocate {
+                return (Store::Owned { vec, start, cap, original }, false);
+            }
+            out_of_memory()
+        }
+    };
+    let v_capacity = cmp::max(vec.capacity(), cap);
+    if v_capacity - start >= new_cap {
+        // The vector has the room already.
+        return (Store::Owned { vec, start, cap: start + new_cap, original }, true);
+    }
+    if v_capacity >= new_cap && start >= len {
+        // There is room before the bytes, and they are no longer than the distance: move them to the front.
+        vec.as_mut_slice().copy_within(start.., 0);
+        vec.truncate(len);
+        return (Store::Owned { vec, start: 0, cap: v_capacity, original }, true);
+    }
+    if !allocate {
+        return (Store::Owned { vec, start, cap, original }, false);
+    }
+    vec.reserve(additional);
+    let cap = cmp::max(vec.capacity(), start + new_cap);
+    (Store::Owned { vec, start, cap, original }, true)
+}
+
+/// A vector of its own for a handle whose memory others share: at least `new_cap` bytes of room, and as much as the
+/// handle started with, and a copy of the bytes.
+fn reserve_copied(bytes: &[u8], new_cap: usize, original: usize) -> Store
+    requires { length bytes.now ≤ new_cap }
+    ensures { result ≡ specs.buffer bytes.now result.capacity }
+    ensures { new_cap ≤ result.capacity }
+{
+    let new_cap = cmp::max(new_cap, original);
+    let mut vec = Vec::with_capacity(new_cap);
+    vec.reserve(new_cap);
+    vec.extend_from_slice(bytes);
+    let cap = cmp::max(vec.capacity(), new_cap);
+    Store::Owned { vec, start: 0, cap, original }
+}
+
+/// Makes room for `additional` more bytes, as the crate does. It allocates only if `allocate` is true, and says
+/// whether there is room.
+fn reserve_in(store: Store, additional: usize, allocate: bool) -> (Store, bool)
+    ensures { result.0.bytes ≡ store.bytes }
+    ensures { result.1 ≡ true → length store.bytes + additional ≤ result.0.capacity }
+    ensures { result.1 ≡ false → result.0 ≡ store }
+    ensures { allocate ≡ true → result.1 ≡ true }
+{
+    match store {
+        Store::Owned { vec, start, cap, original } => reserve_owned(vec, start, cap, original, additional, allocate),
+        Store::Shared { piece, block, from, len, original } => {
+            let new_cap = match len.checked_add(additional) {
+                Some(new_cap) => new_cap,
+                None => {
+                    if !allocate {
+                        return (Store::Shared { piece, block, from, len, original }, false);
+                    }
+                    out_of_memory()
+                }
+            };
+            let room = piece.bytes(block.as_ref()).len();
+            match Arc::try_unwrap(block) {
+                Ok(block) => {
+                    // No other handle has the block, so the vector is this one's again.
+                    let (mut vec, offset) = block.into_vec(piece);
+                    vec.truncate(offset + len);
+                    reserve_owned(vec, offset, offset + room, original, additional, allocate)
+                }
+                Err(block) => {
+                    if !allocate {
+                        return (Store::Shared { piece, block, from, len, original }, false);
+                    }
+                    let copied = reserve_copied(piece.bytes(block.as_ref()).split_at(len).0, new_cap, original);
+                    (copied, true)
+                }
+            }
+        }
+        Store::Hollow { token, original } => match Arc::try_unwrap(token) {
+            Ok(_) => reserve_owned(Vec::new(), 0, 0, original, additional, allocate),
+            Err(token) => {
+                if !allocate {
+                    return (Store::Hollow { token, original }, false);
+                }
+                (reserve_copied(&[], additional, original), true)
+            }
+        },
+    }
+}
+
+impl BytesMut {
+    /// No bytes, and no memory: it allocates nothing.
+    #[inline]
+    pub fn new() -> BytesMut
+        ensures { result.bytes ≡ [] }
+    {
+        BytesMut { store: Store::empty() }
+    }
+
+    /// No bytes, and room for at least `capacity`.
+    pub fn with_capacity(capacity: usize) -> BytesMut
+        ensures { result.bytes ≡ [] }
+        ensures { capacity ≤ result.capacity }
+    {
+        let mut vec = Vec::with_capacity(capacity);
+        vec.reserve(capacity);
+        let cap = cmp::max(vec.capacity(), capacity);
+        BytesMut { store: Store::Owned { vec, start: 0, cap, original: original_of(cap) } }
+    }
+
+    /// It does nothing, and says what holds of every `BytesMut`: it has room for its bytes, and its capacity is less
+    /// than half of the address space.
+    #[inline(always)]
+    pub fn laws(&self)
+        ensures { length self.now.bytes ≤ self.now.capacity }
+        ensures { 2 * self.now.capacity < 2 ^ usize_bits }
+    {
+        match &self.store {
+            Store::Owned { vec: _vec, start: _start, cap: _cap, .. } => {}
+            Store::Shared { piece: _piece, block: _block, len: _len, .. } => {}
+            Store::Hollow { .. } => {}
+        }
+    }
+
+    #[inline]
+    pub fn len(&self) -> usize
+        ensures { result ≡ length self.now.bytes }
+    {
+        match &self.store {
+            Store::Owned { vec, start, .. } => vec.len() - *start,
+            Store::Shared { len, .. } => *len,
+            Store::Hollow { .. } => 0,
+        }
+    }
+
+    #[inline]
+    pub fn is_empty(&self) -> bool
+        ensures { result ≡ eqb (length self.now.bytes) 0 }
+    {
+        self.len() == 0
+    }
+
+    /// How many bytes it has room for without growing.
+    #[inline]
+    pub fn capacity(&self) -> usize
+        ensures { result ≡ self.now.capacity }
+    {
+        match &self.store {
+            Store::Owned { start, cap, .. } => *cap - *start,
+            Store::Shared { piece, block, .. } => piece.bytes(block.as_ref()).len(),
+            Store::Hollow { .. } => 0,
+        }
+    }
+
+    #[inline]
+    fn as_slice(&self) -> &[u8]
+        ensures { result.now ≡ self.now.bytes }
+    {
+        match &self.store {
+            Store::Owned { vec, start, .. } => vec.as_slice().split_at(*start).1,
+            Store::Shared { piece, block, len, .. } => piece.bytes(block.as_ref()).split_at(*len).0,
+            Store::Hollow { .. } => &[],
+        }
+    }
+
+    #[inline]
+    fn as_mut_slice(&mut self) -> &mut [u8]
+        ensures { result.old ≡ self.old.bytes }
+        ensures { self.new ≡ specs.buffer result.new self.old.capacity }
+    {
+        match self.store {
+            Store::Owned { ref mut vec, start, .. } => vec.as_mut_slice().split_at_mut(start).1,
+            Store::Shared { ref mut piece, ref block, len, .. } => piece.bytes_mut(block.as_ref()).split_at_mut(len).0,
+            Store::Hollow { .. } => &mut [],
+        }
+    }
+
+    /// Makes room for at least `additional` more bytes. It may take the memory back from handles that have gone, as
+    /// the crate does, and it may allocate more than it was asked for.
+    #[inline]
+    pub fn reserve(&mut self, additional: usize)
+        ensures { self.new.bytes ≡ self.old.bytes }
+        ensures { length self.old.bytes + additional ≤ self.new.capacity }
+    {
+        self.laws();
+        let len = self.len();
+        if additional <= self.capacity() - len {
+            return;
+        }
+        self.reserve_inner(additional, true);
+    }
+
+    /// Makes room for `additional` more bytes if it can without allocating, and says whether there is room.
+    #[inline]
+    pub fn try_reclaim(&mut self, additional: usize) -> bool
+        ensures { self.new.bytes ≡ self.old.bytes }
+        ensures { result ≡ true → length self.old.bytes + additional ≤ self.new.capacity }
+        ensures { result ≡ false → self.new ≡ self.old }
+        ensures { result ≡ false → self.old.capacity < length self.old.bytes + additional }
+    {
+        self.laws();
+        let len = self.len();
+        if additional <= self.capacity() - len {
+            return true;
+        }
+        self.reserve_inner(additional, false)
+    }
+
+    fn reserve_inner(&mut self, additional: usize, allocate: bool) -> bool
+        ensures { self.new.bytes ≡ self.old.bytes }
+        ensures { result ≡ true → length self.old.bytes + additional ≤ self.new.capacity }
+        ensures { result ≡ false → self.new ≡ self.old }
+        ensures { allocate ≡ true → result ≡ true }
+    {
+        let store = mem::replace(&mut self.store, Store::empty());
+        let (store, done) = reserve_in(store, additional, allocate);
+        self.store = store;
+        done
+    }
+
+    /// Appends a copy of these bytes.
+    #[inline]
+    pub fn extend_from_slice(&mut self, extend: &[u8])
+        ensures { self.new.bytes ≡ self.old.bytes ++ extend.now }
+    {
+        let count = extend.len();
+        if let Store::Owned { ref mut vec, cap, .. } = self.store {
+            if count <= cap - vec.len() {
+                vec.extend_from_slice(extend);
+                return;
+            }
+        }
+        self.reserve(count);
+        match self.store {
+            Store::Owned { ref mut vec, .. } => vec.extend_from_slice(extend),
+            Store::Shared { ref mut piece, ref block, ref mut len, .. } => {
+                let end = *len + count;
+                piece.bytes_mut(block.as_ref()).split_at_mut(end).0.split_at_mut(*len).1.copy_from_slice(extend);
+                *len = end;
+            }
+            Store::Hollow { .. } => {}
+        }
+    }
+
+    /// Makes it `new_len` bytes long, by cutting it or by appending copies of `value`.
+    pub fn resize(&mut self, new_len: usize, value: u8)
+        ensures {
+            self.new.bytes ≡ take new_len self.old.bytes ++ specs.replicate (new_len - length self.old.bytes) value
+        }
+    {
+        let len = self.len();
+        if new_len <= len {
+            self.truncate(new_len);
+            return;
+        }
+        let additional = new_len - len;
+        self.reserve(additional);
+        match self.store {
+            Store::Owned { ref mut vec, start, .. } => vec.resize(start + new_len, value),
+            Store::Shared { ref mut piece, ref block, ref mut len, .. } => {
+                piece.bytes_mut(block.as_ref()).split_at_mut(new_len).0.split_at_mut(*len).1.fill(value);
+                *len = new_len;
+            }
+            Store::Hollow { .. } => {}
+        }
+    }
+
+    /// Keeps the first `len` bytes. It keeps its capacity.
+    #[inline]
+    pub fn truncate(&mut self, len: usize)
+        ensures { self.new ≡ specs.buffer (take len self.old.bytes) self.old.capacity }
+    {
+        match &mut self.store {
+            Store::Owned { vec, start, .. } => {
+                if len < vec.len() - *start {
+                    vec.truncate(*start + len);
+                }
+            }
+            Store::Shared { len: have, .. } => {
+                if len < *have {
+                    *have = len;
+                }
+            }
+            Store::Hollow { .. } => {}
+        }
+    }
+
+    /// Leaves no bytes. It keeps its capacity.
+    #[inline]
+    pub fn clear(&mut self)
+        ensures { self.new ≡ specs.buffer [] self.old.capacity }
+    {
+        self.truncate(0);
+    }
+
+    /// Keeps the bytes before `at`, and gives those from `at` on, with the room after them. It takes constant time,
+    /// once the first split has made the vector a block.
+    #[inline]
+    pub fn split_off(&mut self, at: usize) -> BytesMut
+        requires { at ≤ self.old.capacity }
+        ensures { self.new ≡ specs.buffer (take at self.old.bytes) at }
+        ensures { result ≡ specs.buffer (drop at self.old.bytes) (self.old.capacity - at) }
+    {
+        let store = mem::replace(&mut self.store, Store::empty());
+        let (front, back) = cut(store, at);
+        self.store = front;
+        BytesMut { store: back }
+    }
+
+    /// Gives the first `at` bytes, and keeps the rest, with the room after them. It takes constant time, once the
+    /// first split has made the vector a block.
+    #[inline]
+    pub fn split_to(&mut self, at: usize) -> BytesMut
+        requires { at ≤ length self.old.bytes }
+        ensures { self.new.bytes ≡ drop at self.old.bytes }
+        ensures { result.bytes ≡ take at self.old.bytes }
+    {
+        self.split_to_inner(at)
+    }
+
+    fn split_to_inner(&mut self, at: usize) -> BytesMut
+        requires { at ≤ length self.old.bytes }
+        ensures { self.new ≡ specs.buffer (drop at self.old.bytes) (self.old.capacity - at) }
+        ensures { result ≡ specs.buffer (take at self.old.bytes) at }
+    {
+        self.laws();
+        let store = mem::replace(&mut self.store, Store::empty());
+        let (front, back) = cut(store, at);
+        self.store = back;
+        BytesMut { store: front }
+    }
+
+    /// Gives all the bytes, and keeps the room after them.
+    #[inline]
+    pub fn split(&mut self) -> BytesMut
+        ensures { self.new ≡ specs.buffer [] (self.old.capacity - length self.old.bytes) }
+        ensures { result.bytes ≡ self.old.bytes }
+    {
+        let len = self.len();
+        self.split_to_inner(len)
+    }
+
+    /// Appends the bytes of `other`. If `other` came from splitting this, and they still lie next to each other, it
+    /// takes constant time. Otherwise it copies them.
+    pub fn unsplit(&mut self, other: BytesMut)
+        ensures { self.new.bytes ≡ self.old.bytes ++ other.bytes }
+    {
+        if self.is_empty() {
+            *self = other;
+            return;
+        }
+        match self.try_unsplit(other) {
+            Ok(()) => {}
+            Err(other) => self.extend_from_slice(other.as_slice()),
+        }
+    }
+
+    fn try_unsplit(&mut self, other: BytesMut) -> Result<(), BytesMut>
+        ensures {
+            elim result [
+              | Ok _ ↦ self.new.bytes ≡ self.old.bytes ++ other.bytes
+              | Err back ↦ (back ≡ other) × (self.new ≡ self.old)
+            ]
+        }
+    {
+        other.laws();
+        if other.capacity() == 0 {
+            return Ok(());
+        }
+        let store = mem::replace(&mut self.store, Store::empty());
+        let (store, result) = join(store, other.store);
+        self.store = store;
+        match result {
+            None => Ok(()),
+            Some(back) => Err(BytesMut { store: back }),
+        }
+    }
+
+    /// The bytes, which a `Bytes` then shares. It copies nothing, but makes a handle for a vector of its own.
+    #[inline]
+    pub fn freeze(self) -> Bytes
+        ensures { result ≡ self.bytes }
+    {
+        match self.store {
+            Store::Owned { vec, start, .. } => {
+                if vec.len() == start {
+                    return Bytes::new();
+                }
+                let (block, whole) = Block::lend(vec);
+                let (_, mine) = whole.split(start, &block);
+                let view = mine.freeze(&block);
+                Bytes::shared(view, Arc::new(block))
+            }
+            Store::Shared { piece, block, len, .. } => {
+                let (mine, _) = piece.split(len, block.as_ref());
+                let view = mine.freeze(block.as_ref());
+                Bytes::shared(view, block)
+            }
+            Store::Hollow { token, .. } => Bytes::hollow(token),
+        }
+    }
+
+    /// Leaves out the first `count` bytes, and the room that they took.
+    #[inline]
+    pub(crate) fn advance_by(&mut self, count: usize)
+        requires { count ≤ length self.old.bytes }
+        ensures { self.new ≡ specs.buffer (drop count self.old.bytes) (self.old.capacity - count) }
+    {
+        match &mut self.store {
+            Store::Owned { start, .. } => *start = *start + count,
+            Store::Shared { .. } => {
+                let store = mem::replace(&mut self.store, Store::empty());
+                let (_, back) = cut(store, count);
+                self.store = back;
+            }
+            Store::Hollow { .. } => {}
+        }
+    }
+}
+
+/// Joins two stores if the second is the piece right after the first, and the first is full. Otherwise it gives the
+/// second back.
+fn join(store: Store, next: Store) -> (Store, Option<Store>)
+    ensures {
+        elim result.1 [
+          | None ↦ result.0.bytes ≡ store.bytes ++ next.bytes
+          | Some back ↦ (back ≡ next) × (result.0 ≡ store)
+        ]
+    }
+{
+    match (store, next) {
+        (
+            Store::Shared { piece, block, from, len, original },
+            Store::Shared {
+                piece: next_piece, block: next_block, from: next_from, len: next_len, original: next_original,
+            },
+        ) => {
+            let room = piece.bytes(block.as_ref()).len();
+            if len == room && from + room == next_from && Arc::ptr_eq(&block, &next_block) {
+                let joined = piece.join(next_piece, block.as_ref());
+                (Store::Shared { piece: joined, block, from, len: len + next_len, original }, None)
+            } else {
+                (
+                    Store::Shared { piece, block, from, len, original },
+                    Some(Store::Shared {
+                        piece: next_piece,
+                        block: next_block,
+                        from: next_from,
+                        len: next_len,
+                        original: next_original,
+                    }),
+                )
+            }
+        }
+        (store, next) => (store, Some(next)),
+    }
+}
+
+impl DerefSlice for BytesMut {
+    type Elem = u8;
+
+    ghost has_elements = { λ it bytes. bytes ≡ it.bytes };
+
+    #[inline]
+    fn deref(&self) -> &[u8] {
+        self.as_slice()
+    }
+}
+
+/// Writing through it keeps the capacity, but its contract can't say so.
+impl DerefSliceMut for BytesMut {
+    #[inline]
+    fn deref_mut(&mut self) -> &mut [u8] {
+        self.as_mut_slice()
+    }
+}
+
+impl From<&[u8]> for BytesMut {
+    ghost from_gives = { λ src it. it.bytes ≡ src.now };
+
+    fn from(src: &[u8]) -> BytesMut {
+        let mut it = BytesMut::with_capacity(src.len());
+        it.extend_from_slice(src);
+        it
+    }
+}
+
+impl From<BytesMut> for Bytes {
+    ghost from_gives = { λ it bytes. bytes ≡ it.bytes };
+
+    fn from(it: BytesMut) -> Bytes {
+        it.freeze()
+    }
+}

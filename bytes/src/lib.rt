@@ -1,0 +1,18 @@
+// Copyright 2026 The bytes-rattle Authors
+// SPDX-License-Identifier: GPL-3.0-only
+
+//! Byte buffers that share their memory. A `Bytes` is a handle to bytes that nothing changes, and a `BytesMut` is a
+//! handle to bytes that only it may change. Cloning, slicing and splitting them takes constant time and copies no
+//! bytes: the handles share one block of memory, which is freed when the last of them goes.
+
+#![targets("x86_64-linux")]
+#![total]
+
+mod block;
+mod buf;
+mod bytes;
+mod bytes_mut;
+
+pub use buf::{Buf, BufMut};
+pub use bytes::Bytes;
+pub use bytes_mut::BytesMut;

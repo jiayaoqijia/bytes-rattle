@@ -1,0 +1,221 @@
+-- Copyright 2026 The bytes-rattle Authors
+-- SPDX-License-Identifier: GPL-3.0-only
+
+-- The ghost steps of a block and its pieces.
+
+from RattleGenerated.Prelude use ThisTarget
+mod Laws {𝓁} ⦃this_target : ThisTarget⦄ where
+from Prim.Native.Nat use ℕ, ◌*◌, ◌+◌, ◌<◌, ◌≤◌
+from Rattle.bytes.specs.Block use
+    Byte, Bytes, Follows, Home, IsPart, loan, piece_definition, piece_model, piece_value, start_of
+use Rattle.bytes.types {𝓁} as types
+from Rattle.bytes.crate.proofs.Following {𝓁} use both_follow
+from Rattle.core.specs.Lemmas.Steps.Wrappers {𝓁} use Means, owned_in
+from RattleAssertions.Assertion {𝓁} use Assertion, Resources, emp, ◌∗◌, ◌⊢◌
+from RattleSpecs.Proofs.ObservedAtLevels use observed_always
+from RattleAssertions.Quantifiers use
+    exists, given, truth
+from RattleLanguage.Types use
+    Concrete, Declarations
+from RattleLanguage.Value use Pointer, Value, ptr
+from RattleOwnership.Alive {𝓁} use alive, atom_alive
+from RattleOwnership.Builtin {𝓁} use HasBuiltins, Mut, freferent
+from RattleOwnership.Meaning {𝓁} use mean, own, place
+from RattleOwnership.Model use Model, listed, model_at, unlisted
+from RattleOwnership.Name {𝓁} use
+    Name, concrete_of, item
+from RattleOwnership.Observations.Observing use observed
+from RattleOwnership.References use HasBlock, as_long_as, mut
+from RattleOwnership.Setting {𝓁} use
+    Setting, the_base, the_declarations, the_lifetimes, the_machine, the_notes
+from RattleOwnership.Stored.World {𝓁} use ◌⇛◌
+from RattleOwnership.Tokens use
+    Token, entire, with_atom
+from RattleOwnership.Values use IsValidTarget, type_size
+from RattleSep.Obtaining use learn
+from RattleSpecs.Proofs.SepAssertion {𝓁} use
+    alone, along, first, itself, mono, ◌⨾◌
+from RattleSpecs.Proofs.SepObtaining use obtain
+from RattleSpecs.Proofs.SepQuantifiers use
+    choosing, for_each, give
+from RattleSpecs.Proofs.SepScript {𝓁} use
+    basic, begin, by, entailed, finish, have, update, ◌>>=◌, ◌>>◌
+from RattleTriples.Locations use offset_by
+from RattleTypes.Builtin.Mutable {𝓁} use lend_mut
+from RattleTypes.Rules.Borrows {𝓁} use
+    ghost, take_back
+from RattleTypes.Rules.Loans {𝓁} use new_atom
+from RattleTypes.Setting {𝓁} use lender
+from std.List use [], ◌∷◌
+from std.Path use ap, refl, ◌≡◌
+from RattleTypes.Slice {𝓁} use HasSlices
+from RattleTypes.Slice.Arrays {𝓁} use
+    IsArrayAt, array_facts, array_places
+from RattleSep.Places.Arrays {𝓁} use
+    array_size, element_aligned
+from RattleTypes.Builtin.Pointers {𝓁} use points_has_block
+from RattleAssertions.Shares use whole
+from RattleOwnership.Formula.Binders use fobservation
+from RattleTypes.Alive {𝓁} use
+    atom_ends, dead_by_atom
+from native.List use
+    drop, length, length-drop, length-take, take
+from Rattle.core.specs.Lemmas.Unsafe.Memory {𝓁} use rooms
+from Rattle.core.specs.Lemmas.Unsafe.Memory.Moving {𝓁} use values_rooms
+from RattleSep.Script {𝓁} use ◌▸◌
+from RattleOwnership.Slice {𝓁} use
+    HasLength, IsSlice, element_at
+from RattleTypes.Slice.Elements {𝓁} use
+    listed_length, places
+from std.Logic use Lift
+from RattleTypes.Slice.References {𝓁} use
+    joined, mut_array_facts
+from RattleTypes.Observing use
+    observed_from_both, observed_mono, observed_twice
+from RattleTypes.Tracking {𝓁} use
+    ended_with, tracks_ends
+from RattleTypes.Lifetime use ⊑_child
+from RattleOwnership.Proofs.Lifetime use ⊑_static
+
+pub same_place : (p : Pointer) (a b : ℕ) → a ≡ b → offset_by p a ≡ offset_by p b
+same_place p a b e = ap (offset_by p) e
+
+pub no_offset : (p : Pointer) → offset_by p 0 ≡ p
+no_offset p = let e : p.address + 0 ≡ p.address = omega in λ i. record p { address = e i }
+
+pub offset_twice : (p : Pointer) (a b : ℕ) → offset_by (offset_by p a) b ≡ offset_by p (a + b)
+offset_twice p a b =
+    let e : p.address + a + b ≡ p.address + (a + b) = omega in λ i. record p { address = e i }
+
+pub byte_size : ⦃D : Declarations⦄ → type_size (concrete_of Byte) ≡ 1
+unfolding RattleOwnership.Values.layout_for RattleOwnership.Values.layout_if_any
+byte_size = refl
+
+-- Part of a slice is one.
+pub part_is_slice : ⦃D : Declarations⦄ → IsValidTarget D.target
+    → (start : Pointer) (count from n : ℕ) (m : Model)
+    → from + n ≤ count
+    → IsSlice Byte start count m
+    → IsSlice Byte (element_at Byte start from) n (listed (take n (drop from (unlisted m))))
+part_is_slice valid start count from n m inside is =
+    let one = byte_size in
+    let place = λ (k : ℕ). ap (λ it. k * it) one in
+    let long : length (take n (drop from (unlisted m))) ≡ n =
+      omega (length-take n (drop from (unlisted m)), length-drop from (unlisted m), is.0.1) in
+    (listed_length _ long, omega (is.1, place from, place n, place count), omega (is.2, place n, place count),
+      element_aligned valid (concrete_of Byte) start.address is.3 from)
+
+mod _ ⦃R : Resources⦄ ⦃S : Setting⦄ ⦃B : HasBuiltins⦄ ⦃A : HasSlices⦄ where
+  -- The whole of a place is lent for a new atom.
+  pub lend_all : (size : ℕ) (x : Model) (p : Pointer)
+      → place (Bytes size) x p
+        ⇛ exists λ (z : ℕ × ℕ).
+          atom_alive z.0 entire
+          ∗ lender 0 [ z.0 ] (freferent (Bytes size) z.1 p)
+          ∗ own (Mut [ z.0 ] (Bytes size)) (mut z.1 x) (ptr p)
+  lend_all size x p = by do
+    begin [ "place" ]
+    update [] [ "atom" ] (ghost _ new_atom)
+    a ← obtain "atom" itself
+    update [ "place" ] [ "both" ] (lend_mut emp x p [ a ] (Bytes size))
+    γ ← obtain "both" itself
+    have [ "both" ] [ "loan", "lender" ] itself
+    finish [ "atom", "lender", "loan" ] (choosing _ (a, γ) itself)
+
+  pub array_has_block : (size : ℕ) (x : Model) (p : Pointer)
+      → 0 < size
+      → IsArrayAt Byte size p
+      → place (Bytes size) x p ⊢ truth (HasBlock p)
+  array_has_block size x p positive is =
+      let sized : type_size (concrete_of (Bytes size)) ≡ size * type_size (concrete_of Byte) =
+        (array_size S.valid_target is.has_layout).0 in
+      for_each λ v. first _ ⨾ points_has_block (concrete_of (Bytes size)) whole p v
+        (omega (sized, positive, byte_size, ap (λ n. size * n) byte_size))
+
+  -- The bytes of a block that is lent whole are followed by the same name.
+  pub follows_itself :
+      {P : Assertion} (γ count : ℕ) → P ⊢ P ∗ mean (fobservation (Follows γ 0 count γ))
+  follows_itself γ _ =
+      alone
+      ⨾ mono itself (observed_always λ π _ i _. ap (model_at (unlisted (π γ))) omega)
+
+  -- The bytes of a piece that is split end as those of its two halves.
+  pub follows_split : (home all front rear from n k : ℕ) (a b : Model)
+      → HasLength n a
+      → HasLength k b
+      → mean (fobservation (Follows home from (n + k) all))
+        ∗ observed (λ π. π all ≡ joined (as_long_as a (π front)) (as_long_as b (π rear)))
+        ⊢ mean (fobservation (Follows home from n front))
+          ∗ mean (fobservation (Follows home (from + n) k rear))
+  follows_split home all front rear from n k a b n_long k_long =
+      let Front = Follows home from n front in
+      let Rear = Follows home (from + n) k rear in
+      observed_from_both {O = λ π. Front π × Rear π} (Follows home from (n + k) all) _
+        (λ π follows e.
+          both_follow π home all front rear from n k a b n_long k_long follows e)
+      ⨾ observed_twice (λ π. Front π × Rear π)
+      ⨾ mono (observed_mono λ _ h. h.0) (observed_mono λ _ h. h.1)
+
+  -- Once the atom ends, the block has its bytes again, whatever they are by now.
+  pub bytes_back : (size atom γ : ℕ) (p : Pointer)
+      → atom_alive atom entire ∗ lender 0 [ atom ] (freferent (Bytes size) γ p) ⇛ rooms Byte p size
+  bytes_back size atom γ p = by do
+    begin [ "atom", "lender" ]
+    update [ "atom" ] [ "dead" ] (basic (atom_ends atom) ▸ entailed (dead_by_atom atom []))
+    update [ "lender", "dead" ] [ "bytes", "_" ] (take_back _ 0 [ atom ] (freferent (Bytes size) γ p))
+    m ← obtain "bytes" itself
+    have [ "bytes" ] [ "place", "_" ] itself
+    facts ← learn [ "place" ] (array_facts Byte size m p)
+    finish [ "place" ] (
+        array_places Byte size m p
+        ⨾ values_rooms Byte p (unlisted m)
+        ⨾ along (rooms Byte p) facts.0.1)
+
+  -- The same, with what they are.
+  pub bytes_end : (size atom γ : ℕ) (p : Pointer)
+      → 0 < size
+      → atom_alive atom entire ∗ lender 0 [ atom ] (freferent (Bytes size) γ p)
+        ⇛ exists λ (m : Model).
+          given (HasLength size m × IsArrayAt Byte size p × HasBlock p)
+            (places Byte p (unlisted m) ∗ ended_with γ m)
+  bytes_end size atom γ p positive = by do
+    begin [ "atom", "lender" ]
+    update [ "atom" ] [ "dead" ] (basic (atom_ends atom) ▸ entailed (dead_by_atom atom []))
+    update [ "lender", "dead" ] [ "bytes", "_" ] (take_back _ 0 [ atom ] (freferent (Bytes size) γ p))
+    m ← obtain "bytes" itself
+    have [ "bytes" ] [ "place", "name" ] itself
+    facts ← learn [ "place" ] (array_facts Byte size m p)
+    in_block ← learn [ "place" ] (array_has_block size m p positive facts.1)
+    finish [ "place", "name" ] (
+        mono (array_places Byte size m p) (tracks_ends γ m) ⨾ give (facts.0, facts.1, in_block)
+          ⨾ choosing _ m itself)
+
+  -- While the block's atom is at hand, a piece can be looked at.
+  pub piece_is_long : (count atom γ : ℕ) (τ : Token) (x : Model) (p : Pointer)
+      → atom_alive atom entire ∗ own (Mut [ atom ] (Bytes count)) (mut γ x) (ptr p) ∗ alive τ
+        ⇛ given (HasLength count x)
+          (atom_alive atom entire ∗ own (Mut [ atom ] (Bytes count)) (mut γ x) (ptr p) ∗ alive τ)
+  unfolding alive
+  piece_is_long count atom γ τ x p = by do
+    begin [ "atom", "piece", "alive" ]
+    let σ = with_atom atom entire τ
+    have [ "atom", "alive" ] [ "alive" ] itself
+    update [ "piece", "alive" ] [ "both" ] (mut_array_facts emp σ Byte count γ x (ptr p) (⊑_child ⊑_static))
+    facts ← obtain "both" itself
+    have [ "both" ] [ "piece", "alive" ] itself
+    have [ "alive" ] [ "atom", "alive" ] itself
+    finish [ "atom", "piece", "alive" ] (give facts.0)
+
+  abbrev pub piece_at : Home → (from : ℕ) → Pointer
+  piece_at home from = offset_by (start_of home) from
+
+  pub piece_in :
+      {id : ℕ} {a : Name} (it : Means id a (piece_definition (concrete_of types.block-Piece-name))) (home : Home)
+      (name from count : ℕ) (bytes : Model)
+      → IsPart {𝓁} home from count
+      → mean (loan home name from count bytes (piece_at home from))
+        ⊢ own (item (concrete_of types.block-Piece-name) id a) (piece_model home from bytes)
+            (piece_value (concrete_of types.block-Piece-name) (piece_at home from) count)
+  piece_in it home name from count bytes is =
+      choosing _ (count, name, refl, refl, is) itself
+      ⨾ owned_in it (concrete_of types.block-Piece-name) (piece_model home from bytes) _

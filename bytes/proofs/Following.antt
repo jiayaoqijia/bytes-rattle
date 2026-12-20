@@ -1,0 +1,124 @@
+-- Copyright 2026 The bytes-rattle Authors
+-- SPDX-License-Identifier: GPL-3.0-only
+
+-- What the block's bytes end as, when a piece is split or two are joined.
+
+mod Following {𝓁} where
+from Prim.Native.Nat use
+    suc, zero, ℕ, ◌+◌, ◌-◌, ◌<◌, ◌≤◌
+from Rattle.bytes.specs.Block use Follows
+from RattleOwnership.Ends use Ends
+from native.Nat use eq-zero-or-pos
+from std.Logic use inl, inr
+from std.List use
+    List, [], ◌++◌, ◌∷◌
+from RattleOwnership.Model use
+    Model, listed, model_at, unlisted
+from std.Path use
+    ap, refl, subst, sym, ◌∙◌, ◌≡◌
+from RattleOwnership.References use as_long_as
+from native.List use
+    drop, length, length-append, length-drop, length-take, take
+from RattleTypes.Slice.References {𝓁} use joined
+from RattleTypes.Slice.Lengths {𝓁} use
+    is_as_long, made_as_long
+from RattleTypes.Slice.Elements {𝓁} use
+    listed_length, unlisted_listed
+from RattleOwnership.Slice {𝓁} use HasLength
+
+model_left : (xs ys : List Model) (i : ℕ) → i < length xs → model_at (xs ++ ys) i ≡ model_at xs i
+model_left [] ys i below = absurd omega
+model_left (a ∷ xs) ys zero below = refl
+model_left (a ∷ xs) ys (suc i) below = model_left xs ys i omega
+
+model_right : (xs ys : List Model) (k i : ℕ) → k ≡ length xs + i → model_at (xs ++ ys) k ≡ model_at ys i
+model_right [] ys k i e = ap (model_at ys) (omega only e)
+model_right (a ∷ xs) ys zero i e = absurd (omega only e)
+model_right (a ∷ xs) ys (suc k) i e = model_right xs ys k i (omega only e)
+
+model_taken : (n i : ℕ) (xs : List Model) → i < n → model_at (take n xs) i ≡ model_at xs i
+model_taken zero i xs below = absurd omega
+model_taken (suc n) i [] below = refl
+model_taken (suc n) zero (a ∷ xs) below = refl
+model_taken (suc n) (suc i) (a ∷ xs) below = model_taken n i xs omega
+
+model_dropped : (n k i : ℕ) (xs : List Model) → k ≡ n + i → model_at (drop n xs) i ≡ model_at xs k
+model_dropped zero k i xs e = ap (model_at xs) (omega only e)
+model_dropped (suc n) k i [] e = refl
+model_dropped (suc n) zero i (a ∷ xs) e = absurd (omega only e)
+model_dropped (suc n) (suc k) i (a ∷ xs) e = model_dropped n k i xs (omega only e)
+
+taken_is : (all part : List Model)
+    → length part ≤ length all
+    → ((i : ℕ) → i < length part → model_at all i ≡ model_at part i)
+    → take (length part) all ≡ part
+taken_is all [] inside same = refl
+taken_is [] (x ∷ part) inside same = absurd (omega only inside)
+taken_is (y ∷ all) (x ∷ part) inside same = λ j.
+    same 0 omega j ∷ taken_is all part (omega only inside) (λ i below. same (suc i) (omega only below)) j
+
+-- A piece that ended as the block's bytes did is still among them.
+pub run_is : (all part : List Model) (from : ℕ)
+    → from + length part ≤ length all
+    → ((i : ℕ) → i < length part → model_at all (from + i) ≡ model_at part i)
+    → take (length part) (drop from all) ≡ part
+run_is all part from inside same =
+    taken_is (drop from all) part (omega (length-drop from all, inside)) λ i below.
+      model_dropped from (from + i) i all refl ∙ same i below
+
+-- The two halves of `mut_split`.
+pub both_follow : (π : Ends) (block whole front rear from n k : ℕ) (a b : Model)
+    → HasLength n a
+    → HasLength k b
+    → Follows block from (n + k) whole π
+    → π whole ≡ joined (as_long_as a (π front)) (as_long_as b (π rear))
+    → Follows block from n front π × Follows block (from + n) k rear π
+both_follow π block whole front rear from n k a b n_long k_long follows e =
+    let xs = unlisted (as_long_as a (π front)) in
+    let ys = unlisted (as_long_as b (π rear)) in
+    let as_long : length xs ≡ n = made_as_long a (π front) ∙ n_long.1 in
+    let bs_long : length ys ≡ k = made_as_long b (π rear) ∙ k_long.1 in
+    let is : unlisted (π whole) ≡ xs ++ ys = ap unlisted e ∙ unlisted_listed (xs ++ ys) in
+    let whole_long : HasLength (n + k) (π whole) =
+      subst (HasLength (n + k)) (sym e) (
+        listed_length (xs ++ ys) (length-append xs ys ∙ omega (as_long, bs_long))) in
+    let all = follows whole_long in
+    (
+      λ long i below.
+        all i omega
+        ∙ ap (λ l. model_at l i) is
+        ∙ model_left xs ys i (omega (below, as_long))
+        ∙ ap (λ m. model_at (unlisted m) i) (is_as_long a (π front) n_long long),
+      λ long i below.
+        ap (model_at (unlisted (π block))) omega
+        ∙ all (n + i) omega
+        ∙ ap (λ l. model_at l (n + i)) is
+        ∙ model_right xs ys (n + i) i (omega as_long)
+        ∙ ap (λ m. model_at (unlisted m) i) (is_as_long b (π rear) k_long long),
+    )
+
+-- And back, when both are lent again for one loan.
+pub one_follows : (π : Ends) (block whole front rear from n k : ℕ)
+    → Follows block from n front π
+    → Follows block (from + n) k rear π
+    → π front ≡ listed (take n (unlisted (π whole)))
+    → π rear ≡ listed (drop n (unlisted (π whole)))
+    → Follows block from (n + k) whole π
+one_follows π block whole front rear from n k first second is_front is_rear long i below =
+    let all = unlisted (π whole) in
+    let front_is : unlisted (π front) ≡ take n all = ap unlisted is_front ∙ unlisted_listed _ in
+    let rear_is : unlisted (π rear) ≡ drop n all = ap unlisted is_rear ∙ unlisted_listed _ in
+    let front_long : length (take n all) ≡ n = omega (length-take n all, long.1) in
+    let rear_long : length (drop n all) ≡ k = omega (length-drop n all, long.1) in
+    elim (eq-zero-or-pos (n - i)) [
+      | inr small ↦
+          first (subst (HasLength n) (sym is_front) (listed_length _ front_long)) i (omega small)
+          ∙ ap (λ l. model_at l i) front_is
+          ∙ model_taken n i all (omega small)
+      | inl large ↦
+          ap (model_at (unlisted (π block))) (omega large)
+          ∙ second (subst (HasLength k) (sym is_rear) (listed_length _ rear_long)) (i - n)
+              (omega (large, below))
+          ∙ ap (λ l. model_at l (i - n)) rear_is
+          ∙ model_dropped n i (i - n) all (omega large)
+    ]

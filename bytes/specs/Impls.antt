@@ -1,0 +1,19 @@
+-- Copyright 2026 The bytes-rattle Authors
+-- SPDX-License-Identifier: GPL-3.0-only
+
+-- `Bytes` are compared as their lists of bytes are, as text is.
+
+from Prim.Native.Nat use ℕ
+use Rattle.core.specs.Traits.Cmp as cmp
+from std.Bool use Bool
+from std.List use List
+from std.Option use Option, some
+
+abbrev pub bytes-impl-Ord-for-Bytes-cmp : List ℕ → List ℕ → cmp.Ordering
+bytes-impl-Ord-for-Bytes-cmp = cmp.text_cmp
+
+abbrev pub bytes-impl-PartialEq-for-Bytes-eq : List ℕ → List ℕ → Bool
+bytes-impl-PartialEq-for-Bytes-eq = λ x y. cmp.text_eq x y
+
+abbrev pub bytes-impl-PartialOrd-for-Bytes-partial_cmp : List ℕ → List ℕ → Option cmp.Ordering
+bytes-impl-PartialOrd-for-Bytes-partial_cmp = λ x y. some (cmp.text_cmp x y)

@@ -1,0 +1,23 @@
+-- Copyright 2026 The bytes-rattle Authors
+-- SPDX-License-Identifier: GPL-3.0-only
+
+from RattleGenerated.Prelude use ThisTarget
+mod invariants {𝓁} ⦃this_target : ThisTarget⦄ where
+
+from Prim.Native.Nat use ◌-◌, ◌≤◌
+use Rattle.bytes.crate.given {𝓁} as asked_for
+from native.List use drop, length, take
+from std.Path use ◌≡◌
+
+-- `done` bytes have been copied, and as many read.
+abbrev pub buf-Buf-copy_to_slice : (g : _) → asked_for.buf-Buf-copy_to_slice-given g
+buf-Buf-copy_to_slice g = record {
+  loop-done = λ now.
+      let left = g.Self-Buf.left in
+      (now.done ≤ now.count)
+      × (length now.dst.old ≡ now.count)
+      × (now.count ≤ length (left now.args.self.old))
+      × (take now.done now.dst.old ≡ take now.done (left now.args.self.old))
+      × (left now.self.old ≡ drop now.done (left now.args.self.old));
+  loop-done-measure = λ now. now.count - now.done;
+}

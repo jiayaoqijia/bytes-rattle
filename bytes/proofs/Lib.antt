@@ -1,0 +1,49 @@
+-- Copyright 2026 The bytes-rattle Authors
+-- SPDX-License-Identifier: GPL-3.0-only
+
+from RattleGenerated.Prelude use ThisTarget
+mod proofs {𝓁} ⦃this_target : ThisTarget⦄ where
+
+pub mod Buffering
+pub mod Comparing
+pub mod Copying
+pub mod Dropping
+pub mod Following
+pub mod Joining
+pub mod Laws
+pub mod Lending
+pub mod Looking
+pub mod Parting
+pub mod Reading
+pub mod Returning
+pub mod Slicing
+pub mod Threads
+pub mod Writing
+pub from Rattle.bytes.crate.proofs.Dropping {𝓁} use block-impl-Drop-for-Block-drop-by_hand
+pub from Rattle.bytes.crate.proofs.Lending {𝓁} use block-impl-Block-lend-by_hand
+pub from Rattle.bytes.crate.proofs.Threads {𝓁} use
+    block-Block-threads-by_hand, block-View-threads-by_hand
+
+pub from Rattle.bytes.crate.proofs.Reading {𝓁} use
+    block-impl-Piece-bytes-by_hand, block-impl-View-bytes-by_hand
+
+pub from Rattle.bytes.crate.proofs.Parting {𝓁} use
+    block-impl-Piece-freeze-by_hand, block-impl-Piece-split-by_hand, block-impl-View-part-by_hand
+
+pub from Rattle.bytes.crate.proofs.Writing {𝓁} use block-impl-Piece-bytes_mut-by_hand
+
+pub from Rattle.bytes.crate.proofs.Returning {𝓁} use block-impl-Block-into_vec-by_hand
+
+pub from Rattle.bytes.crate.proofs.Joining {𝓁} use block-impl-Piece-join-by_hand
+
+pub from Rattle.bytes.crate.proofs.Buffering {𝓁} use buf-Buf-copy_to_slice-loop-done-preserved
+
+pub from Rattle.bytes.crate.proofs.Slicing {𝓁} use bytes-impl-Bytes-slice-first_of-begin-requires
+
+from Rattle.bytes.crate.proofs.Comparing use bytes_eq, bytes_partial_cmp
+from Rattle.core.specs.Lemmas.Auto use auto
+from native.List use drop-append, drop-drop, drop-length, drop-take, drop_left, take-append, take-length, take-take,
+    take_left
+
+pub ruleset default_tactic = (auto, take-length, drop-length, take_left, drop_left, drop-drop, take-take, drop-take,
+    take-append, drop-append, bytes_eq, bytes_partial_cmp)

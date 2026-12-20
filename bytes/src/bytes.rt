@@ -1,0 +1,353 @@
+// Copyright 2026 The bytes-rattle Authors
+// SPDX-License-Identifier: GPL-3.0-only
+
+//! `Bytes`: a handle to bytes that nothing changes.
+
+use core::cmp::Ordering;
+use core::hash::{Hash, Hasher};
+use core::marker::Model;
+use core::ops::{Bound, DerefSlice, RangeBounds};
+use crate::block::{Block, View};
+use std::mem;
+use std::string::String;
+use std::sync::Arc;
+
+/// Bytes that nothing changes. Clones and slices share them.
+///
+/// A contract sees the list of the bytes.
+#[derive(Drop)]
+pub struct Bytes {
+    repr: Frozen,
+}
+
+impl Model for Bytes {
+    ghost Value = { List ℕ };
+    ghost Bytes = { λ repr. repr };
+}
+
+#[derive(Drop)]
+enum Frozen {
+    /// Bytes that live as long as the program, such as a literal's.
+    Static(&'static [u8]),
+    /// A view of a block, which the `Arc` keeps alive.
+    Shared { view: View, block: Arc<Block>, ghost home: { view.home ≡ block } },
+    /// No bytes, from a `BytesMut` that was split while it had no room. It keeps that buffer's token.
+    Hollow(Arc<Token>),
+}
+
+/// What the handles of an empty buffer that was split share, as the crate's handles share an empty block. Only
+/// whether a handle has the last one matters.
+#[derive(Drop)]
+pub(crate) struct Token;
+
+impl Model for Frozen {
+    ghost Value = { List ℕ };
+    ghost Static = { λ bytes. bytes.now };
+    ghost Shared = { λ view _. view.bytes };
+    ghost Hollow = { λ _. [] };
+}
+
+/// Where a range that starts at `first` starts.
+#[inline]
+fn first_of(first: Bound<&usize>, len: usize) -> usize
+    requires { specs.bound.first_index (specs.bound.read first) ≤ len }
+    ensures { result ≡ specs.bound.first_index (specs.bound.read first) }
+{
+    match first {
+        Bound::Included(&n) => n,
+        Bound::Excluded(&n) => n + 1,
+        Bound::Unbounded => 0,
+    }
+}
+
+/// Where a range that ends at `last` ends, among `len` indices.
+#[inline]
+fn end_of(last: Bound<&usize>, len: usize) -> usize
+    requires { specs.bound.end_index len (specs.bound.read last) ≤ len }
+    ensures { result ≡ specs.bound.end_index len (specs.bound.read last) }
+{
+    match last {
+        Bound::Included(&n) => n + 1,
+        Bound::Excluded(&n) => n,
+        Bound::Unbounded => len,
+    }
+}
+
+impl Bytes {
+    /// No bytes. It allocates nothing.
+    #[inline]
+    pub fn new() -> Bytes
+        ensures { result ≡ [] }
+    {
+        Bytes { repr: Frozen::Static(&[]) }
+    }
+
+    /// These bytes, without a copy. It allocates nothing.
+    #[inline]
+    pub fn from_static(bytes: &'static [u8]) -> Bytes
+        ensures { result ≡ bytes.now }
+    {
+        Bytes { repr: Frozen::Static(bytes) }
+    }
+
+    /// A copy of these bytes.
+    pub fn copy_from_slice(data: &[u8]) -> Bytes
+        ensures { result ≡ data.now }
+    {
+        Bytes::from(data.to_vec())
+    }
+
+    /// No bytes, which keep a token alive.
+    #[inline]
+    pub(crate) fn hollow(token: Arc<Token>) -> Bytes
+        ensures { result ≡ [] }
+    {
+        Bytes { repr: Frozen::Hollow(token) }
+    }
+
+    /// A view of a block, with the block's handle.
+    #[inline]
+    pub(crate) fn shared(view: View, block: Arc<Block>) -> Bytes
+        requires { view.home ≡ block }
+        ensures { result ≡ view.bytes }
+    {
+        Bytes { repr: Frozen::Shared { view, block } }
+    }
+
+    #[inline]
+    pub fn len(&self) -> usize
+        ensures { result ≡ length self.now }
+    {
+        self.as_slice().len()
+    }
+
+    #[inline]
+    pub fn is_empty(&self) -> bool
+        ensures { result ≡ eqb (length self.now) 0 }
+    {
+        self.len() == 0
+    }
+
+    #[inline]
+    fn as_slice(&self) -> &[u8]
+        ensures { result.now ≡ self.now }
+    {
+        match &self.repr {
+            Frozen::Static(bytes) => *bytes,
+            Frozen::Shared { view, block } => view.bytes(block.as_ref()),
+            Frozen::Hollow(_) => &[],
+        }
+    }
+
+    /// The bytes from `begin` up to `end`, which share these.
+    #[inline]
+    fn part(&self, begin: usize, end: usize) -> Bytes
+        requires { begin ≤ end }
+        requires { end ≤ length self.now }
+        ensures { result ≡ take (end - begin) (drop begin self.now) }
+    {
+        if begin == end {
+            return Bytes::new();
+        }
+        match &self.repr {
+            Frozen::Static(bytes) => Bytes { repr: Frozen::Static(bytes.split_at(end).0.split_at(begin).1) },
+            Frozen::Shared { view, block } => Bytes::shared(view.part(begin, end), Arc::clone(block)),
+            Frozen::Hollow(_) => Bytes::new(),
+        }
+    }
+
+    /// The bytes in a range, which share these. It takes constant time. An empty range gives an empty `Bytes` that
+    /// holds nothing.
+    #[inline]
+    pub fn slice<R: RangeBounds<usize> + Drop>(&self, range: R) -> Bytes
+        requires {
+            (first last : specs.bound.Bound ℕ)
+            → R-RangeBounds.starts_at range first
+            → R-RangeBounds.ends_at range last
+            → (specs.bound.first_index first ≤ specs.bound.end_index (length self.now) last)
+              × (specs.bound.end_index (length self.now) last ≤ length self.now)
+        }
+        ensures {
+            specs.bound.Picks (R-RangeBounds.starts_at range) (R-RangeBounds.ends_at range) (length self.now)
+                λ begin end. result ≡ take (end - begin) (drop begin self.now)
+        }
+    {
+        let len = self.len();
+        let (first, last) = (range.start_bound(), range.end_bound());
+        let begin = first_of(first, len);
+        let end = end_of(last, len);
+        self.part(begin, end)
+    }
+
+    /// Keeps the first `at` bytes, and gives the rest, in constant time.
+    #[inline]
+    pub fn split_off(&mut self, at: usize) -> Bytes
+        requires { at ≤ length self.old }
+        ensures { self.new ≡ take at self.old }
+        ensures { result ≡ drop at self.old }
+    {
+        let len = self.len();
+        if at == len {
+            return Bytes::new();
+        }
+        if at == 0 {
+            return mem::replace(self, Bytes::new());
+        }
+        let rest = self.part(at, len);
+        self.truncate(at);
+        rest
+    }
+
+    /// Gives the first `at` bytes, and keeps the rest, in constant time.
+    #[inline]
+    pub fn split_to(&mut self, at: usize) -> Bytes
+        requires { at ≤ length self.old }
+        ensures { self.new ≡ drop at self.old }
+        ensures { result ≡ take at self.old }
+    {
+        let len = self.len();
+        if at == len {
+            return mem::replace(self, Bytes::new());
+        }
+        if at == 0 {
+            return Bytes::new();
+        }
+        let front = self.part(0, at);
+        self.advance_by(at);
+        front
+    }
+
+    /// Keeps the first `len` bytes. Keeping none lets go of the memory, as the crate does, even if there were none.
+    #[inline]
+    pub fn truncate(&mut self, len: usize)
+        ensures { self.new ≡ take len self.old }
+    {
+        if len == 0 {
+            *self = Bytes::new();
+            return;
+        }
+        if len >= self.len() {
+            return;
+        }
+        match &mut self.repr {
+            Frozen::Static(bytes) => *bytes = bytes.split_at(len).0,
+            Frozen::Shared { view, .. } => *view = view.part(0, len),
+            Frozen::Hollow(_) => {}
+        }
+    }
+
+    #[inline]
+    pub fn clear(&mut self)
+        ensures { self.new ≡ [] }
+    {
+        self.truncate(0);
+    }
+
+    /// Leaves out the first `count` bytes.
+    #[inline]
+    pub(crate) fn advance_by(&mut self, count: usize)
+        requires { count ≤ length self.old }
+        ensures { self.new ≡ drop count self.old }
+    {
+        match self.repr {
+            Frozen::Static(ref mut bytes) => *bytes = bytes.split_at(count).1,
+            Frozen::Shared { ref mut view, ref block } => {
+                let len = view.bytes(block.as_ref()).len();
+                *view = view.part(count, len);
+            }
+            Frozen::Hollow(_) => {}
+        }
+    }
+}
+
+impl Clone for Bytes {
+    ghost is_clone = { specs.clone.Equal };
+    ghost exact = { specs.clone.always };
+
+    /// Another handle to the same bytes, in constant time.
+    #[inline]
+    fn clone(&self) -> Bytes {
+        match &self.repr {
+            Frozen::Static(bytes) => Bytes { repr: Frozen::Static(*bytes) },
+            Frozen::Shared { view, block } => {
+                let len = view.bytes(block.as_ref()).len();
+                Bytes::shared(view.part(0, len), Arc::clone(block))
+            }
+            Frozen::Hollow(token) => Bytes::hollow(Arc::clone(token)),
+        }
+    }
+}
+
+impl DerefSlice for Bytes {
+    type Elem = u8;
+
+    ghost has_elements = { λ it bytes. bytes ≡ it };
+
+    #[inline]
+    fn deref(&self) -> &[u8] {
+        self.as_slice()
+    }
+}
+
+impl From<Vec<u8>> for Bytes {
+    ghost from_gives = { λ vec bytes. bytes ≡ vec };
+
+    /// Takes the vector's memory without a copy. Only the handle is allocated.
+    fn from(vec: Vec<u8>) -> Bytes {
+        if vec.is_empty() {
+            return Bytes::new();
+        }
+        let (block, piece) = Block::lend(vec);
+        let view = piece.freeze(&block);
+        Bytes::shared(view, Arc::new(block))
+    }
+}
+
+impl From<String> for Bytes {
+    ghost from_gives = { λ text bytes. bytes ≡ text };
+
+    fn from(text: String) -> Bytes {
+        Bytes::from(text.into_bytes())
+    }
+}
+
+impl From<&'static [u8]> for Bytes {
+    ghost from_gives = { λ slice bytes. bytes ≡ slice.now };
+
+    fn from(slice: &'static [u8]) -> Bytes {
+        Bytes::from_static(slice)
+    }
+}
+
+// ---- They are compared and hashed as their bytes are.
+
+impl PartialEq for Bytes {
+    #[inline]
+    fn eq(&self, other: &Bytes) -> bool {
+        self.as_slice() == other.as_slice()
+    }
+}
+
+impl Eq for Bytes {}
+
+impl PartialOrd for Bytes {
+    #[inline]
+    fn partial_cmp(&self, other: &Bytes) -> Option<Ordering> {
+        self.as_slice().partial_cmp(&other.as_slice())
+    }
+}
+
+impl Ord for Bytes {
+    #[inline]
+    fn cmp(&self, other: &Bytes) -> Ordering {
+        self.as_slice().cmp(&other.as_slice())
+    }
+}
+
+impl Hash for Bytes {
+    ghost hash = { λ x. specs.hash.slice true (λ byte. specs.hash.bytes [ byte ]) x };
+
+    fn hash<H: Hasher>(&self, state: &mut H) {
+        self.as_slice().hash(state);
+    }
+}

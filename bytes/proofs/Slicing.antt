@@ -1,0 +1,18 @@
+-- Copyright 2026 The bytes-rattle Authors
+-- SPDX-License-Identifier: GPL-3.0-only
+
+-- `Bytes::slice`: its requirement holds of the ends that the range has, and so do the parts of its proof.
+from RattleGenerated.Prelude use ThisTarget
+mod Slicing {𝓁} ⦃this_target : ThisTarget⦄ where
+
+use Rattle.bytes.crate.needs {𝓁} as needs
+from Rattle.core.specs.Sequences.Slice.Bound use read
+
+pub bytes-impl-Bytes-slice-first_of-begin-requires : needs.bytes-impl-Bytes-slice-first_of-begin-requires-goal
+bytes-impl-Bytes-slice-first_of-begin-requires generics known =
+    let fit = known.requires (read known.start_bound.result) (read known.end_bound.result)
+          known.start_bound.ensures.value known.end_bound.ensures.value in
+    let first = fit.0 in
+    let last = fit.1 in
+    let len = known.len-len.ensures.value in
+    omega

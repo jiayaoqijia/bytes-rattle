@@ -1,0 +1,268 @@
+-- Copyright 2026 The bytes-rattle Authors
+-- SPDX-License-Identifier: GPL-3.0-only
+
+-- What a borrow of a block, a piece or a view shows.
+
+from RattleGenerated.Prelude use ThisTarget
+mod Looking {𝓁} ⦃this_target : ThisTarget⦄ where
+from Prim.Native.Nat use
+    ℕ, ◌*◌, ◌<◌
+from Rattle.bytes.specs.Block use
+    Byte, Bytes, atom_of, block_definition, piece_definition, piece_value, start_of, view_definition
+use Rattle.bytes.types {𝓁} as types
+from RattleAssertions.Assertion {𝓁} use
+    Assertion, Resources, ◌∗◌, ◌⊢◌
+from RattleOwnership.Setting {𝓁} use
+    Setting, the_base, the_declarations, the_lifetimes, the_machine, the_notes
+from RattleLanguage.Types use
+    Concrete, Declarations
+from RattleOwnership.Stored.Setting {𝓁} use
+    Defines, included
+from RattleOwnership.Lifetime use
+    Lifetime, meet, ◌⊑◌
+from Rattle.core.specs.Lemmas.Steps.Wrappers {𝓁} use
+    Means, look_at, owned_in, owned_out, without_parameters
+from RattleOwnership.Model use
+    Model, left_of, number_of, right_of, unlisted
+from RattleOwnership.Name {𝓁} use
+    Name, concrete_of, item
+from RattleLanguage.Value use
+    Pointer, Value, ptr
+from RattleTypes.Rules.Ownership {𝓁} use
+    Shares, shared_included, shared_twice
+from RattleOwnership.Tokens use
+    Token, entire
+from std.List use
+    [], ◌∷◌
+from RattleOwnership.Alive {𝓁} use alive
+from Rattle.alloc.specs.Lemmas.Blocks {𝓁} use allocation_defining
+from RattleSpecs.Proofs.SepScript {𝓁} use
+    begin, by, finish, have, update, ◌>>=◌, ◌>>◌
+from RattleTypes.Rules.Borrows {𝓁} use
+    borrow_open, fractured_included, fractured_twice, lend_one, outlives
+from RattleSpecs.Proofs.SepQuantifiers use
+    choosing, for_each, for_each_beside, give
+from RattleOwnership.Formula {𝓁} use
+    fatom, fown
+from RattleDescriptions.DataType {𝓁} use fixed_in
+from RattleTypes.Builtin.Shared {𝓁} use
+    borrow_peek, both_included, freeze_bytes, readable, share_through, some_twice
+from RattleTypes.Rules.Inclusion {𝓁} use
+    included_shorter, included_trans, included_twice
+from RattleOwnership.Atom {𝓁} use is_atom_alive
+from RattleSpecs.Proofs.SepAssertion {𝓁} use
+    along, assoc', comm, itself, mono, second, ◌⨾◌
+from RattleSpecs.Proofs.SepObtaining use obtain
+from std.Path use
+    refl, subst, sym, ◌≡◌
+from Rattle.core.specs.Lemmas.Unsafe.Memory {𝓁} use rooms_defining
+from RattleOwnership.Meaning {𝓁} use
+    mean, own, shared
+from RattleTypes.Lifetime use
+    meet_left, meet_right, ⊑_refl
+from RattleOwnership.Stored.World {𝓁} use ◌⇛◌
+from RattleOwnership.Builtin {𝓁} use
+    HasBuiltins, Mut
+from RattleSep.Script {𝓁} use both_twice
+from RattleAssertions.Quantifiers use exists
+from RattleOwnership.Slice {𝓁} use
+    IsSlice, fshared_slice
+from RattleTypes.Builtin.Mutable {𝓁} use included_both
+from RattleOwnership.References use mut
+from RattleTriples.Locations use offset_by
+from RattleTypes.Slice.Elements {𝓁} use shared_places_defining
+from RattleTypes.Slice.References {𝓁} use shared_slice_twice
+from RattleOwnership.Proofs.Lifetime use ⊑_trans
+from Rattle.core.specs.Sequences.Slice use AreParts
+from Rattle.core.specs.Unsafe.Memory use
+    IsAddressable, IsSize, element
+from native.List use length
+from RattleOwnership.Values use type_size
+
+mod _ ⦃R : Resources⦄ ⦃S : Setting⦄ ⦃B : HasBuiltins⦄ where
+  abbrev pub Block : Concrete
+  Block = concrete_of types.block-Block-name
+
+  abbrev pub Piece : Concrete
+  Piece = concrete_of types.block-Piece-name
+
+  abbrev pub View : Concrete
+  View = concrete_of types.block-View-name
+
+  block_shares : {b : Name} (id : ℕ) (ϝ κ β : Lifetime) (home : Model) (l : Pointer)
+      → Means id b (block_definition Block)
+      → Shares (item Block id b) (block_definition Block) ϝ κ β home l (included κ [ atom_of home ])
+  block_shares {b} id ϝ κ β home l it = record {
+    begins = λ r G σ lasts _. by do
+      begin [ "both" ]
+      let Self = item Block id b
+      update [ "both" ] [ "all" ] (freeze_bytes G σ Self r home l lasts)
+      v ← obtain "all" itself
+      _ ← obtain "all" itself
+      have [ "all" ] [ "_", "both" ] itself
+      update [ "both" ] [ "opened", "block" ] (borrow_open G σ (fown Self home v) lasts)
+      z ← obtain "block" (owned_out it Block home v)
+      have [ "block" ] [ "atom", "others" ] itself
+      update [ "opened", "atom", "others" ] [ "atom", "_", "alive" ] (
+          lend_one G _ σ (fown Self home v) (fatom (is_atom_alive (atom_of home) entire)) ⊑_refl (
+            mono itself (mono itself (mono (rooms_defining Byte _ _) (allocation_defining Byte z.0 z.1)))
+            ⨾ choosing _ z itself
+            ⨾ owned_in it Block home v))
+      update [ "atom" ] [ "atom" ] (outlives G β (atom_of home) entire)
+      finish [ "atom", "alive" ] itself;
+    begins_pinned = tt;
+    twice = included_twice _ _;
+    shortens = included_trans _ _ _;
+  }
+
+  pub look_block : {κ : Lifetime} (τ : Token) (home : Model) (l : Pointer)
+      → Defines types.block-Block-head.id (λ a. block_definition (fixed_in a).self)
+      → τ.lifetime ⊑ κ
+      → shared types.block-Block-name κ home l ∗ alive τ ⇛ included κ [ atom_of home ] ∗ alive τ
+  look_block {κ} τ home l defines lasts =
+      look_at (without_parameters types.block-Block-head block_definition defines) Block τ home l _ lasts
+        λ _ β it. block_shares _ _ _ β home l it
+
+  -- ---- A piece
+
+  -- Where its first byte is.
+  abbrev pub at_of : Model → Pointer
+  at_of m = offset_by (start_of (left_of m)) (number_of (left_of (right_of m)))
+
+  abbrev pub bytes_in : Model → Model
+  bytes_in m = right_of (right_of m)
+
+  abbrev pub piece_view : Lifetime → Model → Pointer → Assertion
+  piece_view κ m l =
+      exists λ (z : (v : Value) × (count : ℕ) × (piece_value Piece (at_of m) count ≡ v)).
+        readable Piece κ l z.0
+        ∗ shared (Bytes z.1) (meet κ [ atom_of (left_of m) ]) (bytes_in m) (at_of m)
+
+  piece_shares : {b : Name} (id : ℕ) (ϝ κ β : Lifetime) (m : Model) (l : Pointer)
+      → ϝ ⊑ [ atom_of (left_of m) ]
+      → Means id b (piece_definition Piece)
+      → Shares (item Piece id b) (piece_definition Piece) ϝ κ β m l (piece_view κ m l)
+  piece_shares {b} id ϝ κ β m l in_atom it = record {
+    begins = λ r G σ lasts caller. by do
+      begin [ "both" ]
+      let Self = item Piece id b
+      let home = left_of m
+      update [ "both" ] [ "all" ] (freeze_bytes G σ Self r m l lasts)
+      v ← obtain "all" itself
+      _ ← obtain "all" itself
+      have [ "all" ] [ "bytes", "both" ] itself
+      update [ "both" ] [ "opened", "piece" ] (borrow_open G σ (fown Self m v) lasts)
+      z ← obtain "piece" (owned_out it Piece m v)
+      have [ "piece" ] [ "loan", "follows" ] itself
+      let Loan = Mut [ atom_of home ] (Bytes z.0)
+      let x = mut z.1 (bytes_in m)
+      update [ "opened", "loan", "follows" ] [ "loan", "_", "alive" ] (
+          lend_one G _ σ (fown Self m v) (fown Loan x (ptr (at_of m))) ⊑_refl
+            (choosing _ z itself ⨾ owned_in it Piece m v))
+      update [ "loan", "alive" ] [ "shared" ] (
+          share_through G σ (Bytes z.0) x (ptr (at_of m)) lasts (⊑_trans caller in_atom))
+      _ ← obtain "shared" itself
+      have [ "shared" ] [ "shared", "alive" ] itself
+      finish [ "bytes", "shared", "alive" ] (assoc' _ _ _ ⨾ mono (choosing _ (v, z.0, z.2) itself) itself);
+    begins_pinned = tt;
+    twice = some_twice λ z. both_twice (fractured_twice _ _) (shared_twice _ _ _ _);
+    shortens =
+        comm _ _
+        ⨾ for_each_beside _ _ λ z. choosing _ z (
+            comm _ _
+            ⨾ both_included _ _ _ _ (fractured_included _ _ _) (
+                mono
+                  (included_shorter _ (meet_left κ [ atom_of (left_of m) ])
+                    ⨾ included_both _ (meet_right κ [ atom_of (left_of m) ]))
+                  itself
+                ⨾ shared_included _ _ _ _ _));
+  }
+
+  pub look_piece : {κ : Lifetime} (τ : Token) (m : Model) (l : Pointer)
+      → Defines types.block-Piece-head.id (λ a. piece_definition (fixed_in a).self)
+      → τ.lifetime ⊑ κ
+      → τ.lifetime ⊑ [ atom_of (left_of m) ]
+      → shared types.block-Piece-name κ m l ∗ alive τ ⇛ piece_view κ m l ∗ alive τ
+  look_piece {κ} τ m l defines lasts in_atom =
+      look_at (without_parameters types.block-Piece-head piece_definition defines) Piece τ m l _ lasts
+        λ _ β it. piece_shares _ _ _ β m l in_atom it
+
+  -- ---- A view
+
+  abbrev pub view_view : Lifetime → Model → Pointer → Assertion
+  view_view κ m l =
+      exists λ
+        (z :
+          (v : Value) × (start : Pointer) × (count : ℕ) × (piece_value View start count ≡ v)
+            × 0 < start.address).
+        readable View κ l z.0
+        ∗ mean (fshared_slice Byte [ atom_of (left_of m) ] z.1 z.2 (right_of m))
+
+  abbrev pub shown : Model → (start : Pointer) (count : ℕ) → Assertion
+  shown m start count = mean (fshared_slice Byte [ atom_of (left_of m) ] start count (right_of m))
+
+  pub view_in :
+      {id : ℕ} {a : Name} (it : Means id a (view_definition View)) (m : Model) (start : Pointer) (count : ℕ)
+      → 0 < start.address
+      → shown m start count ⊢ own (item View id a) m (piece_value View start count)
+  view_in it m start count real =
+      for_each λ is.
+      shared_places_defining Byte [ atom_of (left_of m) ] start (unlisted (right_of m))
+      ⨾ give is
+      ⨾ choosing _ (start, count, refl, real) itself
+      ⨾ owned_in it View m (piece_value View start count)
+
+  pub view_out : {id : ℕ} {a : Name} (it : Means id a (view_definition View)) (m : Model) (v : Value)
+      → own (item View id a) m v
+        ⊢ own (item View id a) m v
+          ∗ exists λ
+              (z : (start : Pointer) × (count : ℕ) × (piece_value View start count ≡ v) × 0 < start.address).
+              shown m z.0 z.1
+  view_out {id} {a} it m v =
+      owned_out it View m v
+      ⨾ for_each λ z.
+        shared_slice_twice Byte [ atom_of (left_of m) ] z.0 z.1 (right_of m)
+        ⨾ mono (view_in it m z.0 z.1 z.3 ⨾ along (own (item View id a) m) z.2) (choosing _ z itself)
+
+  view_shares : {b : Name} (id : ℕ) (ϝ κ β : Lifetime) (m : Model) (l : Pointer)
+      → Means id b (view_definition View)
+      → Shares (item View id b) (view_definition View) ϝ κ β m l (view_view κ m l)
+  view_shares {b} id ϝ κ β m l it = record {
+    begins = λ r G σ lasts _. by do
+      begin [ "both" ]
+      let Self = item View id b
+      update [ "both" ] [ "all" ] (freeze_bytes G σ Self r m l lasts)
+      v ← obtain "all" itself
+      _ ← obtain "all" itself
+      have [ "all" ] [ "bytes", "both" ] itself
+      update [ "both" ] [ "view", "_", "alive" ]
+          (borrow_peek G _ σ (fown Self m v) lasts (view_out it m v))
+      z ← obtain "view" itself
+      finish [ "bytes", "view", "alive" ]
+          (assoc' _ _ _ ⨾ mono (choosing _ (v, z.0, z.1, z.2, z.3) itself) itself);
+    begins_pinned = tt;
+    twice = some_twice λ z. both_twice (fractured_twice _ _) (
+        shared_slice_twice Byte [ atom_of (left_of m) ] z.1 z.2 (right_of m));
+    shortens =
+        comm _ _
+        ⨾ for_each_beside _ _ λ z. choosing _ z (
+            comm _ _ ⨾ both_included _ _ _ _ (fractured_included _ _ _) (second _));
+  }
+
+  pub look_view : {κ : Lifetime} (τ : Token) (m : Model) (l : Pointer)
+      → Defines types.block-View-head.id (λ a. view_definition (fixed_in a).self)
+      → τ.lifetime ⊑ κ
+      → shared types.block-View-name κ m l ∗ alive τ ⇛ view_view κ m l ∗ alive τ
+  look_view {κ} τ m l defines lasts =
+      look_at (without_parameters types.block-View-head view_definition defines) View τ m l _ lasts
+        λ _ β it. view_shares _ _ _ β m l it
+
+-- What `from_raw_parts` asks of a pointer.
+pub parts_of_slice : ⦃D : Declarations⦄ → (m : Model) (start : Pointer) (count : ℕ)
+    → 0 < start.address
+    → IsSlice Byte start count m
+    → AreParts {𝓁} Byte start (length (unlisted m))
+parts_of_slice m start count real is =
+    let long : length (unlisted m) ≡ count = is.0.1 in
+    (real, is.3, subst (λ n. IsAddressable (element {𝓁} Byte start n)) (sym long) is.1,
+      subst (λ n. IsSize (n * type_size (concrete_of (Byte {𝓁})))) (sym long) omega)

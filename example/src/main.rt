@@ -1,0 +1,89 @@
+// Copyright 2026 The bytes-rattle Authors
+// SPDX-License-Identifier: GPL-3.0-only
+
+//! Writes a small message into a buffer, reads it back through handles that share the memory, and proves that
+//! writing through one half of a split leaves the other half as it was.
+
+ghost { from native.List use drop, replicate };
+
+use bytes::{Buf, BufMut, Bytes, BytesMut};
+
+/// Splits a buffer at `at`, writes zeros over the front, and appends a byte to the back. The back still has the bytes
+/// that the buffer had from `at` on.
+#[total]
+pub fn apart(mut front: BytesMut, at: usize) -> (BytesMut, BytesMut)
+    requires { at ≤ length front.bytes }
+    ensures { result.0.bytes ≡ replicate at 0 }
+    ensures { result.1.bytes ≡ drop at front.bytes ++ [ 7 ] }
+{
+    front.laws();
+    let mut back = front.split_off(at);
+    front.fill(0);
+    back.extend_from_slice(&[7]);
+    (front, back)
+}
+
+/// Takes one frame off the front of `buffer`: a length of two bytes, big end first, and then that many bytes. It gives
+/// nothing while the frame is incomplete.
+fn next_frame(buffer: &mut BytesMut) -> Option<Bytes> {
+    if buffer.len() < 2 {
+        return None;
+    }
+    let len = ((buffer[0] as usize) << 8) | buffer[1] as usize;
+    if buffer.len() - 2 < len {
+        return None;
+    }
+    buffer.advance(2);
+    Some(buffer.split_to(len).freeze())
+}
+
+#[unconfined]
+fn main() {
+    // A header of two numbers, then the text.
+    let mut message = BytesMut::with_capacity(64);
+    message.put_u16(0x0102);
+    message.put_u32_le(5);
+    message.put_slice(b"hello world");
+    assert!(message.len() == 17 && message.capacity() >= 64);
+
+    // Freezing takes the memory as it is. Clones and slices share it.
+    let mut frozen = message.freeze();
+    let copy = frozen.clone();
+    assert!(frozen.get_u16() == 0x0102);
+    let count = frozen.get_u32_le() as usize;
+    let word = frozen.slice(0..count);
+    let rest = frozen.slice(count + 1..);
+    assert!(word == Bytes::from_static(b"hello"));
+    assert!(rest == Bytes::from_static(b"world"));
+    assert!(copy.len() == 17 && frozen.len() == 11);
+    println!("{} and {}, from {} bytes", word.len(), rest.len(), copy.len());
+
+    // Splitting a frozen handle copies nothing either.
+    let mut text = Bytes::from(String::from("one two"));
+    let one = text.split_to(3);
+    assert!(one == Bytes::from_static(b"one") && text == Bytes::from_static(b" two"));
+
+    // The halves of a split buffer don't see each other's writes.
+    let (front, back) = apart(BytesMut::from(&b"abcdef"[..]), 2);
+    assert!(front.freeze() == Bytes::from_static(&[0, 0]));
+    assert!(back.freeze() == Bytes::from_static(b"cdef\x07"));
+
+    // Frames come in pieces, and each one is cut off when it is complete.
+    let mut incoming = BytesMut::new();
+    incoming.extend_from_slice(&[0, 3, 97, 98]);
+    assert!(next_frame(&mut incoming).is_none());
+    incoming.extend_from_slice(&[99, 0]);
+    match next_frame(&mut incoming) {
+        Some(frame) => assert!(frame == Bytes::from_static(b"abc") && incoming.len() == 1),
+        None => assert!(false),
+    }
+
+    // A buffer whose other handles are gone takes its memory back instead of allocating.
+    let mut buffer = BytesMut::with_capacity(1024);
+    buffer.resize(1024, 1);
+    let head = buffer.split_to(512);
+    assert!(!buffer.try_reclaim(1));
+    drop(head);
+    assert!(buffer.try_reclaim(512));
+    assert!(buffer.capacity() == 1024 && buffer.len() == 512);
+}

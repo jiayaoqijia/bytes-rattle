@@ -1,0 +1,175 @@
+-- Copyright 2026 The bytes-rattle Authors
+-- SPDX-License-Identifier: GPL-3.0-only
+
+-- What a block of memory and a piece of one own. Only the proofs of `block.rt` need more of this than the two records.
+--
+-- A block owns a lifetime, which is an atom of the logic. Its bytes are lent for that lifetime, and a piece is a loan
+-- of some of them. So a borrow of the block, which keeps the atom alive, is all that a piece needs to be read. Dropping
+-- the block ends the atom, and so every loan, and gives the bytes back to be freed.
+
+from Prim.Native.Nat use ℕ, ◌+◌, ◌-◌, ◌<◌, ◌≤◌
+from Rattle.alloc.specs.Heap use allocation
+from Rattle.alloc.specs.Vec use IsCapacity
+from Rattle.core.specs.Unsafe.Memory use element, rooms_at
+from RattleLanguage.Syntax use Ty, u8
+from RattleLanguage.Types use Concrete, Declarations
+from RattleLanguage.Value use Pointer, Value, aggregate, ptr, to_values
+from RattleOwnership.Atom use is_atom_alive
+from RattleOwnership.Builtin use Mut, Scalar, freadable, freferent
+from RattleOwnership.Formula use
+    Definition, Formula, fatom, fincluded, flender, fown, fshared, ◌⋆◌
+from RattleOwnership.Formula.Binders use fobservation, fsome
+from RattleOwnership.Lifetime use meet
+from RattleOwnership.Ends use Ends
+from RattleOwnership.Model use Model, left_of, listed, model_at, number, number_of, pair, right_of, unlisted
+from RattleOwnership.Name use Name, concrete_of
+from RattleOwnership.References use mut, numbers_of, pointer_from, pointer_model
+from RattleOwnership.Slice use Array, fshared_slice
+from RattleOwnership.Tokens use entire
+from RattleOwnership.Values use IsPlace, a_usize
+from RattleTriples.Locations use offset_by
+from native.List use length
+from std.List use List, [], ◌∷◌
+from std.Option use none
+from std.Path use ◌≡◌
+
+abbrev pub Byte {𝓁} : Name {𝓁}
+Byte = Scalar (Ty.int u8)
+
+-- ---- What names a block: its atom, the ghost name that follows its bytes, where it starts, and its size
+
+abbrev pub Home : Type 0
+Home = Model
+
+abbrev pub home_of : (atom name : ℕ) (start : Pointer) (size : ℕ) → Home
+home_of atom name start size =
+    pair (number atom) (pair (number name) (pair (pointer_model start) (number size)))
+
+abbrev pub atom_of : Home → ℕ
+atom_of home = number_of (left_of home)
+
+abbrev pub name_of : Home → ℕ
+name_of home = number_of (left_of (right_of home))
+
+abbrev pub start_of : Home → Pointer
+start_of home = pointer_from (left_of (right_of (right_of home)))
+
+abbrev pub size_of : Home → ℕ
+size_of home = number_of (right_of (right_of (right_of home)))
+
+-- ---- What a clause sees of a piece
+
+pub record Piece : Type 0 where
+  -- The block that lends it.
+  pub home : Home
+  -- The index in that block of its first byte.
+  pub from : ℕ
+  pub bytes : List ℕ
+
+abbrev pub piece_model : Home → (from : ℕ) (bytes : Model) → Model
+piece_model home from bytes = pair home (pair (number from) bytes)
+
+abbrev pub piece_with : Home → (from : ℕ) (bytes : List ℕ) → Piece
+piece_with home from bytes = record { home = home; from = from; bytes = bytes }
+
+abbrev pub piece_of : Model → Piece
+piece_of m = piece_with (left_of m) (number_of (left_of (right_of m))) (numbers_of (right_of (right_of m)))
+
+-- The same of a view, which needs no index: no block takes its bytes back from one.
+pub record View : Type 0 where
+  pub home : Home
+  pub bytes : List ℕ
+
+abbrev pub seen : Home → List ℕ → View
+seen home bytes = record { home = home; bytes = bytes }
+
+abbrev pub view_of : Model → View
+view_of m = seen (left_of m) (numbers_of (right_of m))
+
+-- ---- What they own
+
+abbrev pub AreBytes : (count : ℕ) → Model → Type 0
+AreBytes count m = (listed (unlisted m) ≡ m) × (length (unlisted m) ≡ count)
+
+-- What the block's bytes end as has at `from` what the piece's own bytes end as. Those are `count` bytes, as the end of
+-- the loan shows.
+abbrev pub Follows : (block from count piece : ℕ) → Ends → Type 0
+Follows block from count piece π =
+    AreBytes count (π piece)
+    → (i : ℕ) → i < count → model_at (unlisted (π block)) (from + i) ≡ model_at (unlisted (π piece)) i
+
+mod _ ⦃D : Declarations⦄ where
+  abbrev pub block_value : (self : Concrete) (start : Pointer) (len capacity : ℕ) → Value
+  block_value self start len capacity =
+      aggregate self 0 (to_values [ ptr start, a_usize len, a_usize capacity ])
+
+  abbrev pub piece_value : (self : Concrete) (start : Pointer) (len : ℕ) → Value
+  piece_value self start len = aggregate self 0 (to_values [ ptr start, a_usize len ])
+
+mod _ {𝓁} ⦃D : Declarations⦄ where
+  abbrev pub Bytes : (count : ℕ) → Name {𝓁}
+  Bytes count = Array Byte count
+
+  abbrev pub block_definition : (self : Concrete) → Definition {𝓁}
+  block_definition self = record {
+    owned = λ home v.
+        fsome
+          ((start : Pointer) × (capacity : ℕ) × (block_value self start (size_of home) capacity ≡ v)
+            × (home_of (atom_of home) (name_of home) start (size_of home) ≡ home)
+            × 0 < size_of home × size_of home ≤ capacity × IsCapacity (concrete_of (Byte {𝓁})) capacity)
+          λ z.
+            fatom (is_atom_alive (atom_of home) entire)
+            ⋆ flender 0 [ atom_of home ] (freferent (Bytes (size_of home)) (name_of home) z.0)
+            ⋆ rooms_at Byte (element (Byte {𝓁}) z.0 (size_of home)) (z.1 - size_of home)
+            ⋆ allocation Byte z.0 z.1;
+    lent = λ κ home _. fincluded κ [ atom_of home ];
+    pinned = none;
+  }
+
+  abbrev pub IsPart : Home → (from count : ℕ) → Type 0
+  IsPart home from count =
+      from + count ≤ size_of home × IsPlace (concrete_of (Bytes (size_of home))) (start_of home)
+
+  -- `piece` is the ghost name that follows its bytes.
+  abbrev pub loan : Home → (piece from count : ℕ) (bytes : Model) (at : Pointer) → Formula {𝓁}
+  loan home piece from count bytes at =
+      fown (Mut [ atom_of home ] (Bytes count)) (mut piece bytes) (ptr at)
+      ⋆ fobservation (Follows (name_of home) from count piece)
+
+  abbrev pub piece_definition : (self : Concrete) → Definition {𝓁}
+  piece_definition self = record {
+    owned = λ m v.
+        let home = left_of m in
+        let from = number_of (left_of (right_of m)) in
+        let bytes = right_of (right_of m) in
+        fsome
+          ((count : ℕ) × (piece : ℕ)
+            × (piece_value self (offset_by (start_of home) from) count ≡ v)
+            × (piece_model home from bytes ≡ m)
+            × IsPart home from count)
+          λ z. loan home z.1 from z.0 bytes (offset_by (start_of home) from);
+    lent = λ κ m l.
+        let home = left_of m in
+        let at = offset_by (start_of home) (number_of (left_of (right_of m))) in
+        fsome ((v : Value) × (count : ℕ) × (piece_value self at count ≡ v))
+          λ z.
+            freadable self κ l z.0
+            ⋆ fshared (Bytes z.1) (meet κ [ atom_of home ]) (right_of (right_of m)) at;
+    pinned = none;
+  }
+
+  -- Any number of views can share these bytes, since the loan is never ended to write them.
+  abbrev pub view_definition : (self : Concrete) → Definition {𝓁}
+  view_definition self = record {
+    owned = λ m v.
+        fsome ((start : Pointer) × (count : ℕ) × (piece_value self start count ≡ v) × 0 < start.address)
+          λ z. fshared_slice Byte [ atom_of (left_of m) ] z.0 z.1 (right_of m);
+    lent = λ κ m l.
+        fsome
+          ((v : Value) × (start : Pointer) × (count : ℕ) × (piece_value self start count ≡ v)
+            × 0 < start.address)
+          λ z.
+            freadable self κ l z.0
+            ⋆ fshared_slice Byte [ atom_of (left_of m) ] z.1 z.2 (right_of m);
+    pinned = none;
+  }

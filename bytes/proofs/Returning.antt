@@ -1,0 +1,224 @@
+-- Copyright 2026 The bytes-rattle Authors
+-- SPDX-License-Identifier: GPL-3.0-only
+
+-- `Block::into_vec`
+
+from RattleGenerated.Prelude use ThisTarget
+mod Returning {𝓁} ⦃this_target : ThisTarget⦄ where
+from Prim.Native.Nat use
+    ℕ, ◌*◌, ◌+◌, ◌-◌, ◌<◌, ◌≤◌
+use Rattle.bytes.contracts {𝓁} as contracts
+use Rattle.bytes.crate.goals {𝓁} as goals
+from Rattle.bytes.crate.proofs.Looking {𝓁} use Block, Piece, at_of, bytes_in, Piece, at_of, bytes_in
+use Rattle.bytes.crate.src
+from Rattle.bytes.specs.Block use
+    Byte, Bytes, Follows, atom_of, name_of, size_of, start_of, block_definition, piece_definition
+from Rattle.bytes.crate.proofs.Laws {𝓁} use byte_size, bytes_end, piece_is_long
+from Rattle.bytes.crate.proofs.Following {𝓁} use run_is
+use Rattle.bytes.types {𝓁} as types
+use Rattle.core.contracts {𝓁} as core
+use Rattle.alloc.contracts {𝓁} as alloc
+from RattleContracts.Steps {𝓁, 𝓁} use leaving
+from RattleSpecs.Contract {𝓁} use the_logic
+from RattleAssertions.Assertion {𝓁} use Resources
+from RattleOwnership.Setting {𝓁} use
+    Setting, the_base, the_declarations, the_lifetimes, the_machine, the_notes
+from std.List use
+    [], map, ◌∷◌
+from Rattle.core.specs.Lemmas.Written use
+    asked_possible, asking_only, with_clause, with_ghost
+from Rattle.core.specs.Lemmas.Steps.Entering {𝓁} use
+    entered, passed_on
+from RattleOwnership.Values use a_usize, first_value, other_values, pointer_of
+from RattleSpecs.Proofs.SepScript {𝓁} use
+    have, update, ◌>>=◌, ◌>>◌
+from Rattle.core.specs.Lemmas.Steps.Unlimited {𝓁} use implementing_plain
+from RattleSpecs.Proofs.SepAssertion {𝓁} use
+    add_emp, along, comm, itself, mono, ◌⨾◌
+from RattleStatements.Proofs.Calls {𝓁} use known_by
+from RattleSep.Obtaining use learn
+from RattleOwnership.Model use Model, left_of, model_at, number, number_of, right_of, unlisted
+from std.Option use
+    none, some
+from RattleSpecs.Proofs.SepObtaining use obtain
+from std.Path use
+    ap, refl, subst, sym, ◌∙◌, ◌≡◌
+from Rattle.core.specs.Lemmas.Unsafe.Slices {𝓁} use slices_used
+from RattleTyping.Givens {𝓁} use use_among
+from RattleOwnership.Proofs.Lifetime use ⊑_static
+from RattleTypes.Slice.Arrays {𝓁} use array_end
+from RattleLanguage.Value use Pointer, Value, ptr
+from RattleSep.Statements.Scalars use usize_difference
+from RattleSep.Statements.Steps {𝓁} use
+    assigning, rewriting, computing, returning
+from Rattle.core.specs.Lemmas.Steps.ByHand {𝓁} use
+    and_scalar, asking_nothing, calls_down, finding, naming_latest_pointer, only_starred, rewriting_latest,
+    scalar_owned, scalars, the_callee
+from RattleStatements.Use {𝓁} use calls_function
+from Rattle.core.specs.Lemmas.Tokens {𝓁} use for_ever
+from RattleSpecs.Proofs.SepQuantifiers use
+    choosing, give
+from Rattle.core.specs.Lemmas.Steps.Invoking use invoking
+from native.List use drop, length, length-map, map-drop, map-take, take
+from RattleOwnership.References use
+    mut, scalar_model, variant
+from RattleLanguage.Syntax use u8
+from RattleOwnership.Source {𝓁} use unsigned_source
+from RattleOwnership.Meaning {𝓁} use
+    mean, own
+from Rattle.core.specs.Lemmas.Objects.ObjectSteps {𝓁} use past_words
+from RattleTypes.Slice.Elements {𝓁} use unlisted_listed
+from Rattle.core.specs.Unsafe.Memory use
+    element, rooms_at
+from Rattle.core.specs.Lemmas.Steps.Wrappers {𝓁} use owned_out, starred_fact, without_parameters
+from RattleOwnership.Builtin {𝓁} use Mut
+from Rattle.core.specs.Lemmas.Steps.Pairs {𝓁} use pair_in
+from RattleGenerated.Logic.Types.Forms {𝓁} use tuple_ownership
+from RattleTypes.Builtin.Mutable {𝓁} use mut_drop
+from RattleTypes.Tracking {𝓁} use tracks_ends
+from RattleTypes.Builtin.Pointers {𝓁} use pointer_kept
+from Rattle.alloc.specs.Vec use IsCapacity
+from RattleOwnership.Name {𝓁} use concrete_of
+from RattleSpecs.Proofs.SepDerived {𝓁} use on_right
+from RattleTypes.Observing use
+    observed_both, observed_from_both, observed_possible
+from RattleOwnership.Slice {𝓁} use HasLength
+
+mod _ ⦃R : Resources⦄ ⦃S : Setting⦄ where
+  pub block-impl-Block-into_vec-by_hand : goals.block-impl-Block-into_vec
+  block-impl-Block-into_vec-by_hand G B x uses met _ =
+      let used = goals.block-impl-Block-into_vec-uses in
+      let K = known_by G B.callees used uses in
+      implementing_plain src.block-impl-Block-into_vec [] contracts.block-impl-Block-into_vec-contract none B x
+        K refl refl
+        λ no_limit (a, _) τ t lasts suits. do
+          let instance unlimited = no_limit
+          let instance calm = entered B t suits
+          let instance builtins = G.runtime.builtins
+          let instance slices = slices_used G B.callees used uses refl
+          let has = use_among G B.callees used uses
+          let home = left_of a.models
+          let m = left_of (right_of a.models)
+          let self = first_value a.values
+          let piece = first_value (other_values a.values)
+          have [ "pre" ] [ "arguments", "requires" ] itself
+          have [ "arguments" ] [ "block", "piece", "_" ] itself
+          asked ← learn [ "requires" ] (asked_possible _)
+          let same_home : left_of m ≡ home = asked.1.0
+          let is_piece =
+              without_parameters types.block-Piece-head piece_definition
+                (has contracts.block-Piece-ownership refl)
+          let is_block =
+              without_parameters types.block-Block-head block_definition
+                (has contracts.block-Block-ownership refl)
+          z ← obtain "block" (owned_out is_block Block home self)
+          have [ "block" ] [ "atom", "lender", "rooms", "allocation" ] itself
+          y ← obtain "piece" (owned_out is_piece Piece m piece)
+          have [ "piece" ] [ "loan", "follows" ] itself
+          let start = z.0
+          let capacity = z.1
+          let size = size_of home
+          let name = name_of home
+          let from = number_of (left_of (right_of m))
+          let bytes = bytes_in m
+          let count = y.0
+          let γ = y.1
+          have [ "loan" ] [ "loan" ]
+              (along (λ h. own (Mut [ atom_of h ] (Bytes count)) (mut γ bytes) (ptr (at_of m))) same_home)
+          update [ "atom", "loan", "alive" ] [ "all" ]
+              (piece_is_long count (atom_of home) γ τ bytes (at_of m))
+          long ← obtain "all" itself
+          have [ "all" ] [ "atom", "loan", "alive" ] itself
+          have [ "loan" ] [ "last" ] (mut_drop _ _ γ bytes (ptr (at_of m)) ⨾ tracks_ends γ bytes)
+          update [ "atom", "lender" ] [ "bytes" ] (bytes_end size (atom_of home) name start z.4)
+          all ← obtain "bytes" itself
+          facts ← obtain "bytes" itself
+          have [ "bytes" ] [ "bytes", "became" ] itself
+          rewriting 0 refl (sym z.2)
+          rewriting 1 refl (sym y.2)
+          past_words refl
+          let at = at_of m
+          let is_start : start_of home ≡ start =
+              ap start_of (sym z.3) ∙ pointer_kept start facts.2
+          let further : at.address - start.address ≡ from =
+              omega (ap (λ (p : Pointer). p.address) is_start, ap (λ h. (start_of h).address) same_home)
+          let below : start.address ≤ at.address =
+              omega (ap (λ (p : Pointer). p.address) is_start, ap (λ h. (start_of h).address) same_home)
+          assigning refl
+          let as_ptr = core.ptr-impl-NonNull-T-as_ptr-contract
+          _ ←
+              invoking τ t
+                (the_callee G B as_ptr (record { T = unsigned_source u8 })
+                  (has (calls_function as_ptr) refl) (tt, (for_ever, tt)))
+                (scalars [ ptr start ]) [] "raw" refl ⊑_static (passed_on B t _ suits)
+                (calls_down B 1)
+                (only_starred (and_scalar G _ (ptr start) itself) λ _. asking_nothing B.wanted tt)
+          is_raw ← obtain "raw" (starred_fact _ _ _ λ u. pointer_of u ≡ start)
+          naming_latest_pointer refl λ raw. raw
+          rewriting_latest refl (ap ptr is_raw)
+          assigning refl
+          assigning refl
+          computing refl (
+              usize_difference at.address start.address below
+                (omega (further, below, array_end Byte facts.1, ap (λ n. size * n) byte_size, y.4.0, ap size_of
+                    same_home))
+              ∙ ap (λ k. some (a_usize k)) further)
+          let ms = unlisted all
+          let sized = sym facts.0.1
+          let held : length ms ≤ capacity × IsCapacity (concrete_of (Byte {𝓁})) capacity =
+              (omega (z.5, sized), z.6)
+          let make = alloc.vec-impl-Vec-T-from_parts-contract
+          let values = [ ptr start, a_usize size, a_usize capacity ]
+          vector ←
+              invoking τ t
+                (the_callee G B make (record { T = unsigned_source u8 })
+                  (has (calls_function make) refl) (tt, (for_ever, (finding G B met).1)))
+                (with_ghost (record { models = ms })
+                  [ scalar_model (ptr start), number size, number capacity ] values)
+                [ "bytes", "rooms", "allocation" ] "vec" refl ⊑_static (passed_on B t _ suits) (calls_down B 1)
+                (mono itself (
+                    mono
+                      (along (λ n. mean (rooms_at Byte (element {𝓁} Byte start n) (capacity - n))) sized)
+                      (on_right _))
+                  ⨾ give held
+                  ⨾ only_starred
+                      (and_scalar G _ (ptr start)
+                        (and_scalar G _ (a_usize size) (and_scalar G _ (a_usize capacity) itself)))
+                      λ _. asking_only B.wanted facts.0.1)
+          o ← obtain {X = Model × Value} "vec" itself
+          have [ "vec" ] [ "vec", "_", "model" ] itself
+          _ ← obtain "vec" itself
+          is_listed ← obtain "model" itself
+          have [ "became", "last" ] [ "ends" ] (observed_both _ _)
+          have [ "ends", "follows" ] [ "same" ] (
+              observed_from_both
+                {O = λ _. (i : ℕ) → i < count → model_at ms (from + i) ≡ model_at (unlisted bytes) i}
+                _ (Follows (name_of (left_of m)) from count γ)
+                λ π ends follows i below.
+                  ap (λ y. model_at (unlisted y) (from + i)) (sym ends.0)
+                  ∙ ap (λ h. model_at (unlisted (π (name_of h))) (from + i)) (sym same_home)
+                  ∙ follows (subst (HasLength count) (sym ends.1) long) i below
+                  ∙ ap (λ y. model_at (unlisted y) i) ends.1)
+          same ← learn [ "same" ] (observed_possible _)
+          past_words refl
+          returning refl
+          let part = unlisted bytes
+          let becomes : unlisted o.0 ≡ ms = ap unlisted is_listed ∙ unlisted_listed ms
+          let inside : from + length part ≤ length ms = omega (facts.0.1, long.1, y.4.0, ap size_of same_home)
+          let found = run_is ms part from inside λ i below. same.1 i (omega (below, long.1))
+          let result = variant 0 [ o.0, number from ]
+          leaving [ "vec" ] refl (
+              add_emp ⨾ mono (scalar_owned G _ (a_usize from)) itself ⨾ comm _ _
+              ⨾ pair_in _ _ _ (has (tuple_ownership _ 2) refl) o.0 (number from) _ _
+              ⨾ choosing _ result (with_clause λ _. record {
+                value = refl;
+                unnamed-2 =
+                    ap (λ l. take (length (map number_of part)) (drop from (map number_of l))) becomes
+                    ∙ ap (λ n. take n (drop from (map number_of ms))) (length-map part number_of)
+                    ∙ sym
+                        (map-take number_of (length part) (drop from ms)
+                          ∙ ap (take (length part)) (map-drop number_of from ms))
+                    ∙ ap (map number_of) found;
+                unnamed-3 = omega (inside, ap length becomes, length-map part number_of, length-map (unlisted o.0)
+                    number_of);
+              }))

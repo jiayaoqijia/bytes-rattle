@@ -1,0 +1,683 @@
+// Copyright 2026 The bytes-rattle Authors
+// SPDX-License-Identifier: GPL-3.0-only
+
+//! `Buf` reads bytes from the front of a buffer, and `BufMut` writes them at its end.
+
+use core::cmp;
+use crate::bytes::Bytes;
+use crate::bytes_mut::BytesMut;
+
+/// A buffer to read bytes from, front first.
+///
+/// A contract sees `left`, the bytes that are still to be read. The integers' functions are `final`: they read from
+/// `chunk` if it is long enough, and otherwise through `copy_to_slice`, which reads through `chunk` and `advance`.
+pub trait Buf {
+    ghost left: { Self → List ℕ };
+
+    /// How many bytes are left.
+    fn remaining(&self) -> usize
+        ensures { result ≡ length (left self.now) };
+
+    /// Some of the bytes that are left, from the first on. It is empty only if none are left.
+    fn chunk(&self) -> &[u8]
+        ensures { result.now ≡ take (length result.now) (left self.now) }
+        ensures { 0 < length (left self.now) → 0 < length result.now };
+
+    /// Leaves out the next `cnt` bytes.
+    fn advance(&mut self, cnt: usize)
+        requires { cnt ≤ length (left self.old) }
+        ensures { left self.new ≡ drop cnt (left self.old) };
+
+    #[inline]
+    final fn has_remaining(&self) -> bool
+        ensures { result ≡ not (eqb (length (Self-Buf.left self.now)) 0) }
+    {
+        self.remaining() > 0
+    }
+
+    /// Fills `dst` with the next bytes.
+    #[inline]
+    final fn copy_to_slice(&mut self, dst: &mut [u8])
+        requires { length dst.old ≤ length (Self-Buf.left self.old) }
+        ensures { dst.new ≡ take (length dst.old) (Self-Buf.left self.old) }
+        ensures { Self-Buf.left self.new ≡ drop (length dst.old) (Self-Buf.left self.old) }
+    {
+        let count = dst.len();
+        let mut done = 0;
+        while done < count {
+            let src = self.chunk();
+            let step = cmp::min(src.len(), count - done);
+            (&mut *dst).split_at_mut(done).1.split_at_mut(step).0.copy_from_slice(src.split_at(step).0);
+            self.advance(step);
+            done += step;
+        }
+    }
+
+    /// Reads an unsigned byte.
+    #[inline]
+    final fn get_u8(&mut self) -> u8
+        requires { 1 ≤ length (Self-Buf.left self.old) }
+        ensures { result ≡ specs.bits.of_big_endian (take 1 (Self-Buf.left self.old)) }
+        ensures { Self-Buf.left self.new ≡ drop 1 (Self-Buf.left self.old) }
+    {
+        let mut bytes = [0; 1];
+        let chunk = self.chunk();
+        if chunk.len() >= 1 {
+            bytes.copy_from_slice(chunk.split_at(1).0);
+            self.advance(1);
+        } else {
+            self.copy_to_slice(&mut bytes);
+        }
+        u8::from_be_bytes(bytes)
+    }
+
+    /// Reads a signed byte.
+    #[inline]
+    final fn get_i8(&mut self) -> i8
+        requires { 1 ≤ length (Self-Buf.left self.old) }
+        ensures { result ≡ specs.int.signed 8 (specs.bits.of_big_endian (take 1 (Self-Buf.left self.old))) }
+        ensures { Self-Buf.left self.new ≡ drop 1 (Self-Buf.left self.old) }
+    {
+        let mut bytes = [0; 1];
+        let chunk = self.chunk();
+        if chunk.len() >= 1 {
+            bytes.copy_from_slice(chunk.split_at(1).0);
+            self.advance(1);
+        } else {
+            self.copy_to_slice(&mut bytes);
+        }
+        i8::from_be_bytes(bytes)
+    }
+
+    /// Reads an unsigned 16-bit integer in big-endian order.
+    #[inline]
+    final fn get_u16(&mut self) -> u16
+        requires { 2 ≤ length (Self-Buf.left self.old) }
+        ensures { result ≡ specs.bits.of_big_endian (take 2 (Self-Buf.left self.old)) }
+        ensures { Self-Buf.left self.new ≡ drop 2 (Self-Buf.left self.old) }
+    {
+        let mut bytes = [0; 2];
+        let chunk = self.chunk();
+        if chunk.len() >= 2 {
+            bytes.copy_from_slice(chunk.split_at(2).0);
+            self.advance(2);
+        } else {
+            self.copy_to_slice(&mut bytes);
+        }
+        u16::from_be_bytes(bytes)
+    }
+
+    /// Reads an unsigned 16-bit integer in little-endian order.
+    #[inline]
+    final fn get_u16_le(&mut self) -> u16
+        requires { 2 ≤ length (Self-Buf.left self.old) }
+        ensures { result ≡ specs.bits.of_little_endian (take 2 (Self-Buf.left self.old)) }
+        ensures { Self-Buf.left self.new ≡ drop 2 (Self-Buf.left self.old) }
+    {
+        let mut bytes = [0; 2];
+        let chunk = self.chunk();
+        if chunk.len() >= 2 {
+            bytes.copy_from_slice(chunk.split_at(2).0);
+            self.advance(2);
+        } else {
+            self.copy_to_slice(&mut bytes);
+        }
+        u16::from_le_bytes(bytes)
+    }
+
+    /// Reads a signed 16-bit integer in big-endian order.
+    #[inline]
+    final fn get_i16(&mut self) -> i16
+        requires { 2 ≤ length (Self-Buf.left self.old) }
+        ensures { result ≡ specs.int.signed 16 (specs.bits.of_big_endian (take 2 (Self-Buf.left self.old))) }
+        ensures { Self-Buf.left self.new ≡ drop 2 (Self-Buf.left self.old) }
+    {
+        let mut bytes = [0; 2];
+        let chunk = self.chunk();
+        if chunk.len() >= 2 {
+            bytes.copy_from_slice(chunk.split_at(2).0);
+            self.advance(2);
+        } else {
+            self.copy_to_slice(&mut bytes);
+        }
+        i16::from_be_bytes(bytes)
+    }
+
+    /// Reads a signed 16-bit integer in little-endian order.
+    #[inline]
+    final fn get_i16_le(&mut self) -> i16
+        requires { 2 ≤ length (Self-Buf.left self.old) }
+        ensures { result ≡ specs.int.signed 16 (specs.bits.of_little_endian (take 2 (Self-Buf.left self.old))) }
+        ensures { Self-Buf.left self.new ≡ drop 2 (Self-Buf.left self.old) }
+    {
+        let mut bytes = [0; 2];
+        let chunk = self.chunk();
+        if chunk.len() >= 2 {
+            bytes.copy_from_slice(chunk.split_at(2).0);
+            self.advance(2);
+        } else {
+            self.copy_to_slice(&mut bytes);
+        }
+        i16::from_le_bytes(bytes)
+    }
+
+    /// Reads an unsigned 32-bit integer in big-endian order.
+    #[inline]
+    final fn get_u32(&mut self) -> u32
+        requires { 4 ≤ length (Self-Buf.left self.old) }
+        ensures { result ≡ specs.bits.of_big_endian (take 4 (Self-Buf.left self.old)) }
+        ensures { Self-Buf.left self.new ≡ drop 4 (Self-Buf.left self.old) }
+    {
+        let mut bytes = [0; 4];
+        let chunk = self.chunk();
+        if chunk.len() >= 4 {
+            bytes.copy_from_slice(chunk.split_at(4).0);
+            self.advance(4);
+        } else {
+            self.copy_to_slice(&mut bytes);
+        }
+        u32::from_be_bytes(bytes)
+    }
+
+    /// Reads an unsigned 32-bit integer in little-endian order.
+    #[inline]
+    final fn get_u32_le(&mut self) -> u32
+        requires { 4 ≤ length (Self-Buf.left self.old) }
+        ensures { result ≡ specs.bits.of_little_endian (take 4 (Self-Buf.left self.old)) }
+        ensures { Self-Buf.left self.new ≡ drop 4 (Self-Buf.left self.old) }
+    {
+        let mut bytes = [0; 4];
+        let chunk = self.chunk();
+        if chunk.len() >= 4 {
+            bytes.copy_from_slice(chunk.split_at(4).0);
+            self.advance(4);
+        } else {
+            self.copy_to_slice(&mut bytes);
+        }
+        u32::from_le_bytes(bytes)
+    }
+
+    /// Reads a signed 32-bit integer in big-endian order.
+    #[inline]
+    final fn get_i32(&mut self) -> i32
+        requires { 4 ≤ length (Self-Buf.left self.old) }
+        ensures { result ≡ specs.int.signed 32 (specs.bits.of_big_endian (take 4 (Self-Buf.left self.old))) }
+        ensures { Self-Buf.left self.new ≡ drop 4 (Self-Buf.left self.old) }
+    {
+        let mut bytes = [0; 4];
+        let chunk = self.chunk();
+        if chunk.len() >= 4 {
+            bytes.copy_from_slice(chunk.split_at(4).0);
+            self.advance(4);
+        } else {
+            self.copy_to_slice(&mut bytes);
+        }
+        i32::from_be_bytes(bytes)
+    }
+
+    /// Reads a signed 32-bit integer in little-endian order.
+    #[inline]
+    final fn get_i32_le(&mut self) -> i32
+        requires { 4 ≤ length (Self-Buf.left self.old) }
+        ensures { result ≡ specs.int.signed 32 (specs.bits.of_little_endian (take 4 (Self-Buf.left self.old))) }
+        ensures { Self-Buf.left self.new ≡ drop 4 (Self-Buf.left self.old) }
+    {
+        let mut bytes = [0; 4];
+        let chunk = self.chunk();
+        if chunk.len() >= 4 {
+            bytes.copy_from_slice(chunk.split_at(4).0);
+            self.advance(4);
+        } else {
+            self.copy_to_slice(&mut bytes);
+        }
+        i32::from_le_bytes(bytes)
+    }
+
+    /// Reads an unsigned 64-bit integer in big-endian order.
+    #[inline]
+    final fn get_u64(&mut self) -> u64
+        requires { 8 ≤ length (Self-Buf.left self.old) }
+        ensures { result ≡ specs.bits.of_big_endian (take 8 (Self-Buf.left self.old)) }
+        ensures { Self-Buf.left self.new ≡ drop 8 (Self-Buf.left self.old) }
+    {
+        let mut bytes = [0; 8];
+        let chunk = self.chunk();
+        if chunk.len() >= 8 {
+            bytes.copy_from_slice(chunk.split_at(8).0);
+            self.advance(8);
+        } else {
+            self.copy_to_slice(&mut bytes);
+        }
+        u64::from_be_bytes(bytes)
+    }
+
+    /// Reads an unsigned 64-bit integer in little-endian order.
+    #[inline]
+    final fn get_u64_le(&mut self) -> u64
+        requires { 8 ≤ length (Self-Buf.left self.old) }
+        ensures { result ≡ specs.bits.of_little_endian (take 8 (Self-Buf.left self.old)) }
+        ensures { Self-Buf.left self.new ≡ drop 8 (Self-Buf.left self.old) }
+    {
+        let mut bytes = [0; 8];
+        let chunk = self.chunk();
+        if chunk.len() >= 8 {
+            bytes.copy_from_slice(chunk.split_at(8).0);
+            self.advance(8);
+        } else {
+            self.copy_to_slice(&mut bytes);
+        }
+        u64::from_le_bytes(bytes)
+    }
+
+    /// Reads a signed 64-bit integer in big-endian order.
+    #[inline]
+    final fn get_i64(&mut self) -> i64
+        requires { 8 ≤ length (Self-Buf.left self.old) }
+        ensures { result ≡ specs.int.signed 64 (specs.bits.of_big_endian (take 8 (Self-Buf.left self.old))) }
+        ensures { Self-Buf.left self.new ≡ drop 8 (Self-Buf.left self.old) }
+    {
+        let mut bytes = [0; 8];
+        let chunk = self.chunk();
+        if chunk.len() >= 8 {
+            bytes.copy_from_slice(chunk.split_at(8).0);
+            self.advance(8);
+        } else {
+            self.copy_to_slice(&mut bytes);
+        }
+        i64::from_be_bytes(bytes)
+    }
+
+    /// Reads a signed 64-bit integer in little-endian order.
+    #[inline]
+    final fn get_i64_le(&mut self) -> i64
+        requires { 8 ≤ length (Self-Buf.left self.old) }
+        ensures { result ≡ specs.int.signed 64 (specs.bits.of_little_endian (take 8 (Self-Buf.left self.old))) }
+        ensures { Self-Buf.left self.new ≡ drop 8 (Self-Buf.left self.old) }
+    {
+        let mut bytes = [0; 8];
+        let chunk = self.chunk();
+        if chunk.len() >= 8 {
+            bytes.copy_from_slice(chunk.split_at(8).0);
+            self.advance(8);
+        } else {
+            self.copy_to_slice(&mut bytes);
+        }
+        i64::from_le_bytes(bytes)
+    }
+
+    /// Reads an unsigned 128-bit integer in big-endian order.
+    #[inline]
+    final fn get_u128(&mut self) -> u128
+        requires { 16 ≤ length (Self-Buf.left self.old) }
+        ensures { result ≡ specs.bits.of_big_endian (take 16 (Self-Buf.left self.old)) }
+        ensures { Self-Buf.left self.new ≡ drop 16 (Self-Buf.left self.old) }
+    {
+        let mut bytes = [0; 16];
+        let chunk = self.chunk();
+        if chunk.len() >= 16 {
+            bytes.copy_from_slice(chunk.split_at(16).0);
+            self.advance(16);
+        } else {
+            self.copy_to_slice(&mut bytes);
+        }
+        u128::from_be_bytes(bytes)
+    }
+
+    /// Reads an unsigned 128-bit integer in little-endian order.
+    #[inline]
+    final fn get_u128_le(&mut self) -> u128
+        requires { 16 ≤ length (Self-Buf.left self.old) }
+        ensures { result ≡ specs.bits.of_little_endian (take 16 (Self-Buf.left self.old)) }
+        ensures { Self-Buf.left self.new ≡ drop 16 (Self-Buf.left self.old) }
+    {
+        let mut bytes = [0; 16];
+        let chunk = self.chunk();
+        if chunk.len() >= 16 {
+            bytes.copy_from_slice(chunk.split_at(16).0);
+            self.advance(16);
+        } else {
+            self.copy_to_slice(&mut bytes);
+        }
+        u128::from_le_bytes(bytes)
+    }
+
+    /// Reads a signed 128-bit integer in big-endian order.
+    #[inline]
+    final fn get_i128(&mut self) -> i128
+        requires { 16 ≤ length (Self-Buf.left self.old) }
+        ensures { result ≡ specs.int.signed 128 (specs.bits.of_big_endian (take 16 (Self-Buf.left self.old))) }
+        ensures { Self-Buf.left self.new ≡ drop 16 (Self-Buf.left self.old) }
+    {
+        let mut bytes = [0; 16];
+        let chunk = self.chunk();
+        if chunk.len() >= 16 {
+            bytes.copy_from_slice(chunk.split_at(16).0);
+            self.advance(16);
+        } else {
+            self.copy_to_slice(&mut bytes);
+        }
+        i128::from_be_bytes(bytes)
+    }
+
+    /// Reads a signed 128-bit integer in little-endian order.
+    #[inline]
+    final fn get_i128_le(&mut self) -> i128
+        requires { 16 ≤ length (Self-Buf.left self.old) }
+        ensures { result ≡ specs.int.signed 128 (specs.bits.of_little_endian (take 16 (Self-Buf.left self.old))) }
+        ensures { Self-Buf.left self.new ≡ drop 16 (Self-Buf.left self.old) }
+    {
+        let mut bytes = [0; 16];
+        let chunk = self.chunk();
+        if chunk.len() >= 16 {
+            bytes.copy_from_slice(chunk.split_at(16).0);
+            self.advance(16);
+        } else {
+            self.copy_to_slice(&mut bytes);
+        }
+        i128::from_le_bytes(bytes)
+    }
+}
+
+/// A buffer to write bytes to, at its end.
+///
+/// A contract sees `written`, the bytes written so far, and `room`, how many more it may take.
+pub trait BufMut {
+    ghost written: { Self → List ℕ };
+    ghost room: { Self → ℕ };
+
+    fn remaining_mut(&self) -> usize
+        ensures { result ≡ room self.now };
+
+    /// Writes these bytes.
+    fn put_slice(&mut self, src: &[u8])
+        requires { length src.now ≤ room self.old }
+        ensures { written self.new ≡ written self.old ++ src.now }
+        ensures { room self.new + length src.now ≡ room self.old };
+
+    #[inline]
+    final fn has_remaining_mut(&self) -> bool
+        ensures { result ≡ not (eqb (Self-BufMut.room self.now) 0) }
+    {
+        self.remaining_mut() > 0
+    }
+
+    /// Writes an unsigned byte.
+    #[inline]
+    final fn put_u8(&mut self, n: u8)
+        requires { 1 ≤ Self-BufMut.room self.old }
+        ensures { Self-BufMut.written self.new ≡ Self-BufMut.written self.old ++ specs.bits.big_endian 1 n }
+        ensures { Self-BufMut.room self.new + 1 ≡ Self-BufMut.room self.old }
+    {
+        self.put_slice(&n.to_be_bytes());
+    }
+
+    /// Writes a signed byte.
+    #[inline]
+    final fn put_i8(&mut self, n: i8)
+        requires { 1 ≤ Self-BufMut.room self.old }
+        ensures {
+            Self-BufMut.written self.new
+                ≡ Self-BufMut.written self.old ++ specs.bits.big_endian 1 (specs.int.unsigned 8 n)
+        }
+        ensures { Self-BufMut.room self.new + 1 ≡ Self-BufMut.room self.old }
+    {
+        self.put_slice(&n.to_be_bytes());
+    }
+
+    /// Writes an unsigned 16-bit integer in big-endian order.
+    #[inline]
+    final fn put_u16(&mut self, n: u16)
+        requires { 2 ≤ Self-BufMut.room self.old }
+        ensures { Self-BufMut.written self.new ≡ Self-BufMut.written self.old ++ specs.bits.big_endian 2 (n) }
+        ensures { Self-BufMut.room self.new + 2 ≡ Self-BufMut.room self.old }
+    {
+        self.put_slice(&n.to_be_bytes());
+    }
+
+    /// Writes an unsigned 16-bit integer in little-endian order.
+    #[inline]
+    final fn put_u16_le(&mut self, n: u16)
+        requires { 2 ≤ Self-BufMut.room self.old }
+        ensures { Self-BufMut.written self.new ≡ Self-BufMut.written self.old ++ specs.bits.little_endian 2 (n) }
+        ensures { Self-BufMut.room self.new + 2 ≡ Self-BufMut.room self.old }
+    {
+        self.put_slice(&n.to_le_bytes());
+    }
+
+    /// Writes a signed 16-bit integer in big-endian order.
+    #[inline]
+    final fn put_i16(&mut self, n: i16)
+        requires { 2 ≤ Self-BufMut.room self.old }
+        ensures {
+            Self-BufMut.written self.new
+                ≡ Self-BufMut.written self.old ++ specs.bits.big_endian 2 (specs.int.unsigned 16 n)
+        }
+        ensures { Self-BufMut.room self.new + 2 ≡ Self-BufMut.room self.old }
+    {
+        self.put_slice(&n.to_be_bytes());
+    }
+
+    /// Writes a signed 16-bit integer in little-endian order.
+    #[inline]
+    final fn put_i16_le(&mut self, n: i16)
+        requires { 2 ≤ Self-BufMut.room self.old }
+        ensures {
+            Self-BufMut.written self.new
+                ≡ Self-BufMut.written self.old ++ specs.bits.little_endian 2 (specs.int.unsigned 16 n)
+        }
+        ensures { Self-BufMut.room self.new + 2 ≡ Self-BufMut.room self.old }
+    {
+        self.put_slice(&n.to_le_bytes());
+    }
+
+    /// Writes an unsigned 32-bit integer in big-endian order.
+    #[inline]
+    final fn put_u32(&mut self, n: u32)
+        requires { 4 ≤ Self-BufMut.room self.old }
+        ensures { Self-BufMut.written self.new ≡ Self-BufMut.written self.old ++ specs.bits.big_endian 4 (n) }
+        ensures { Self-BufMut.room self.new + 4 ≡ Self-BufMut.room self.old }
+    {
+        self.put_slice(&n.to_be_bytes());
+    }
+
+    /// Writes an unsigned 32-bit integer in little-endian order.
+    #[inline]
+    final fn put_u32_le(&mut self, n: u32)
+        requires { 4 ≤ Self-BufMut.room self.old }
+        ensures { Self-BufMut.written self.new ≡ Self-BufMut.written self.old ++ specs.bits.little_endian 4 (n) }
+        ensures { Self-BufMut.room self.new + 4 ≡ Self-BufMut.room self.old }
+    {
+        self.put_slice(&n.to_le_bytes());
+    }
+
+    /// Writes a signed 32-bit integer in big-endian order.
+    #[inline]
+    final fn put_i32(&mut self, n: i32)
+        requires { 4 ≤ Self-BufMut.room self.old }
+        ensures {
+            Self-BufMut.written self.new
+                ≡ Self-BufMut.written self.old ++ specs.bits.big_endian 4 (specs.int.unsigned 32 n)
+        }
+        ensures { Self-BufMut.room self.new + 4 ≡ Self-BufMut.room self.old }
+    {
+        self.put_slice(&n.to_be_bytes());
+    }
+
+    /// Writes a signed 32-bit integer in little-endian order.
+    #[inline]
+    final fn put_i32_le(&mut self, n: i32)
+        requires { 4 ≤ Self-BufMut.room self.old }
+        ensures {
+            Self-BufMut.written self.new
+                ≡ Self-BufMut.written self.old ++ specs.bits.little_endian 4 (specs.int.unsigned 32 n)
+        }
+        ensures { Self-BufMut.room self.new + 4 ≡ Self-BufMut.room self.old }
+    {
+        self.put_slice(&n.to_le_bytes());
+    }
+
+    /// Writes an unsigned 64-bit integer in big-endian order.
+    #[inline]
+    final fn put_u64(&mut self, n: u64)
+        requires { 8 ≤ Self-BufMut.room self.old }
+        ensures { Self-BufMut.written self.new ≡ Self-BufMut.written self.old ++ specs.bits.big_endian 8 (n) }
+        ensures { Self-BufMut.room self.new + 8 ≡ Self-BufMut.room self.old }
+    {
+        self.put_slice(&n.to_be_bytes());
+    }
+
+    /// Writes an unsigned 64-bit integer in little-endian order.
+    #[inline]
+    final fn put_u64_le(&mut self, n: u64)
+        requires { 8 ≤ Self-BufMut.room self.old }
+        ensures { Self-BufMut.written self.new ≡ Self-BufMut.written self.old ++ specs.bits.little_endian 8 (n) }
+        ensures { Self-BufMut.room self.new + 8 ≡ Self-BufMut.room self.old }
+    {
+        self.put_slice(&n.to_le_bytes());
+    }
+
+    /// Writes a signed 64-bit integer in big-endian order.
+    #[inline]
+    final fn put_i64(&mut self, n: i64)
+        requires { 8 ≤ Self-BufMut.room self.old }
+        ensures {
+            Self-BufMut.written self.new
+                ≡ Self-BufMut.written self.old ++ specs.bits.big_endian 8 (specs.int.unsigned 64 n)
+        }
+        ensures { Self-BufMut.room self.new + 8 ≡ Self-BufMut.room self.old }
+    {
+        self.put_slice(&n.to_be_bytes());
+    }
+
+    /// Writes a signed 64-bit integer in little-endian order.
+    #[inline]
+    final fn put_i64_le(&mut self, n: i64)
+        requires { 8 ≤ Self-BufMut.room self.old }
+        ensures {
+            Self-BufMut.written self.new
+                ≡ Self-BufMut.written self.old ++ specs.bits.little_endian 8 (specs.int.unsigned 64 n)
+        }
+        ensures { Self-BufMut.room self.new + 8 ≡ Self-BufMut.room self.old }
+    {
+        self.put_slice(&n.to_le_bytes());
+    }
+
+    /// Writes an unsigned 128-bit integer in big-endian order.
+    #[inline]
+    final fn put_u128(&mut self, n: u128)
+        requires { 16 ≤ Self-BufMut.room self.old }
+        ensures { Self-BufMut.written self.new ≡ Self-BufMut.written self.old ++ specs.bits.big_endian 16 (n) }
+        ensures { Self-BufMut.room self.new + 16 ≡ Self-BufMut.room self.old }
+    {
+        self.put_slice(&n.to_be_bytes());
+    }
+
+    /// Writes an unsigned 128-bit integer in little-endian order.
+    #[inline]
+    final fn put_u128_le(&mut self, n: u128)
+        requires { 16 ≤ Self-BufMut.room self.old }
+        ensures { Self-BufMut.written self.new ≡ Self-BufMut.written self.old ++ specs.bits.little_endian 16 (n) }
+        ensures { Self-BufMut.room self.new + 16 ≡ Self-BufMut.room self.old }
+    {
+        self.put_slice(&n.to_le_bytes());
+    }
+
+    /// Writes a signed 128-bit integer in big-endian order.
+    #[inline]
+    final fn put_i128(&mut self, n: i128)
+        requires { 16 ≤ Self-BufMut.room self.old }
+        ensures {
+            Self-BufMut.written self.new
+                ≡ Self-BufMut.written self.old ++ specs.bits.big_endian 16 (specs.int.unsigned 128 n)
+        }
+        ensures { Self-BufMut.room self.new + 16 ≡ Self-BufMut.room self.old }
+    {
+        self.put_slice(&n.to_be_bytes());
+    }
+
+    /// Writes a signed 128-bit integer in little-endian order.
+    #[inline]
+    final fn put_i128_le(&mut self, n: i128)
+        requires { 16 ≤ Self-BufMut.room self.old }
+        ensures {
+            Self-BufMut.written self.new
+                ≡ Self-BufMut.written self.old ++ specs.bits.little_endian 16 (specs.int.unsigned 128 n)
+        }
+        ensures { Self-BufMut.room self.new + 16 ≡ Self-BufMut.room self.old }
+    {
+        self.put_slice(&n.to_le_bytes());
+    }
+}
+
+impl Buf for &[u8] {
+    ghost left = { λ it. it.now };
+
+    #[inline]
+    fn remaining(&self) -> usize {
+        self.len()
+    }
+
+    #[inline]
+    fn chunk(&self) -> &[u8] {
+        *self
+    }
+
+    #[inline]
+    fn advance(&mut self, cnt: usize) {
+        *self = self.split_at(cnt).1;
+    }
+}
+
+impl Buf for Bytes {
+    ghost left = { λ it. it };
+
+    #[inline]
+    fn remaining(&self) -> usize {
+        self.len()
+    }
+
+    #[inline]
+    fn chunk(&self) -> &[u8] {
+        self
+    }
+
+    #[inline]
+    fn advance(&mut self, cnt: usize) {
+        self.advance_by(cnt);
+    }
+}
+
+impl Buf for BytesMut {
+    ghost left = { λ it. it.bytes };
+
+    #[inline]
+    fn remaining(&self) -> usize {
+        self.len()
+    }
+
+    #[inline]
+    fn chunk(&self) -> &[u8] {
+        self
+    }
+
+    #[inline]
+    fn advance(&mut self, cnt: usize) {
+        self.advance_by(cnt);
+    }
+}
+
+impl BufMut for BytesMut {
+    ghost written = { λ it. it.bytes };
+    ghost room = { λ it. 2 ^ (usize_bits - 1) - 1 - length it.bytes };
+
+    #[inline]
+    fn remaining_mut(&self) -> usize {
+        self.laws();
+        isize::MAX as usize - self.len()
+    }
+
+    #[inline]
+    fn put_slice(&mut self, src: &[u8]) {
+        self.extend_from_slice(src);
+    }
+}

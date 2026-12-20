@@ -1,0 +1,349 @@
+-- Copyright 2026 The bytes-rattle Authors
+-- SPDX-License-Identifier: GPL-3.0-only
+
+-- `Piece::join`. Two references whose referents lie next to each other become one, for the same loan.
+
+from RattleGenerated.Prelude use ThisTarget
+mod Joining {𝓁} ⦃this_target : ThisTarget⦄ where
+from Prim.Native.Nat use
+    suc, ℕ, ◌*◌, ◌+◌, ◌<◌, ◌≤◌
+from Rattle.bytes.specs.Block use Byte, Bytes
+from Rattle.bytes.crate.proofs.Following {𝓁} use one_follows
+from RattleContracts.Steps {𝓁, 𝓁} use leaving
+from RattleSpecs.Contract {𝓁} use the_logic
+from Rattle.bytes.crate.proofs.Laws {𝓁} use byte_size, offset_twice, piece_in, same_place
+use Rattle.bytes.contracts {𝓁} as contracts
+use Rattle.bytes.crate.goals {𝓁} as goals
+use Rattle.bytes.crate.src
+use Rattle.bytes.types {𝓁} as types
+from Rattle.bytes.crate.proofs.Looking {𝓁} use Piece, at_of, bytes_in, look_block
+from Rattle.bytes.specs.Block use Follows, atom_of, name_of, piece_definition, piece_model, piece_with, size_of,
+    start_of
+from Rattle.core.specs.Lemmas.Written use
+    asked_possible, with_clause
+from Rattle.core.specs.Lemmas.Steps.Entering {𝓁} use entered
+from RattleOwnership.Values use first_value, other_values, pointer_of
+from Rattle.core.specs.Lemmas.Steps.Unlimited {𝓁} use implementing_plain
+from RattleStatements.Proofs.Calls {𝓁} use known_by
+from RattleOwnership.Model use left_of, number_of, right_of
+from std.Option use none
+from RattleTypes.Builtin.Shared {𝓁} use ref_out
+from std.Path use refl, subst, ◌∙◌
+from Rattle.core.specs.Lemmas.Unsafe.Slices {𝓁} use
+    decoded_append, slices_used
+from RattleTyping.Givens {𝓁} use use_among
+from RattleTypes.Rules.Inclusion {𝓁} use extend
+from native.List use length-map
+from Rattle.core.specs.Lemmas.Steps.Wrappers {𝓁} use owned_out, without_parameters
+from RattleTypes.Slice.References {𝓁} use mut_array_facts
+from RattleAssertions.Assertion {𝓁} use Assertion, Resources, emp, ◌∗◌, ◌⊢◌
+from RattleOwnership.Setting {𝓁} use Setting, the_base, the_declarations, the_lifetimes, the_machine, the_notes
+from RattleOwnership.Builtin {𝓁} use
+    HasBuiltins, Mut, freferent
+from RattleTypes.Slice {𝓁} use HasSlices
+from RattleTypes.Slice.Arrays {𝓁} use
+    IsArrayAt, array_end, array_facts, array_places, front_array, places_array
+from RattleOwnership.Lifetime use
+    Lifetime, meet, ◌⊑◌
+from RattleOwnership.Model use
+    Model, listed, unlisted
+from RattleLanguage.Value use
+    Pointer, ptr
+from RattleOwnership.Tokens use
+    Token, halved
+from std.List use
+    [], ◌++◌, ◌∷◌
+from RattleOwnership.Alive {𝓁} use alive
+from RattleTypes.Alive {𝓁} use
+    alive_join, alive_split
+from RattleSpecs.Proofs.SepAssertion {𝓁} use alone, along, assoc', itself, mono, ◌⨾◌
+from std.Path use
+    ap, sym, ◌≡◌
+from RattleSpecs.Proofs.SepScript {𝓁} use
+    begin, by, exact, finish, from, have, update, ◌>>=◌, ◌>>◌
+from RattleSpecs.Proofs.SepQuantifiers use choosing, there_is
+from native.List use
+    drop, length, length-append, length-drop, length-take, take, take-append-drop
+from RattleOwnership.Slice {𝓁} use element_at
+from RattleTypes.Tracking {𝓁} use
+    ended_with, follows_ends, tracks_ends, tracks_follow_ended, tracks_link
+from RattleTypes.Rules.Loans {𝓁} use
+    eventually_then, eventually_younger, lender_waits, loan_close_late, make_loan, new_tracker_after, split_promise
+from RattleAssertions.Quantifiers use exists
+from RattleOwnership.Formula.Binders use fobservation
+from RattleOwnership.Stored.Setting {𝓁} use included
+from RattleTypes.Builtin.Mutable {𝓁} use
+    included_longer, mut_in, mut_open, only_part, opened_mut
+from RattleTypes.Rules.Inclusion {𝓁} use
+    included_meet, included_shorter, included_trans
+from RattleSep.Obtaining use learn
+from RattleOwnership.Meaning {𝓁} use
+    mean, own, place
+from RattleTypes.Lifetime use meet_left, meet_right, ⊑_meet
+from RattleOwnership.References use mut
+from RattleOwnership.Observations.Observing use observed
+from RattleTypes.Observing use
+    observed_both, observed_from_both, observed_twice
+from RattleSpecs.Proofs.SepObtaining use obtain
+from RattleTypes.Stored.World {𝓁} use on_loans
+from RattleTypes.Slice.Elements {𝓁} use
+    places, places_join, places_split
+from RattleSep.Script {𝓁} use resuming
+from RattleSep.Places.Arrays {𝓁} use run_place
+from RattleOwnership.Proofs.Lifetime use ⊑_trans
+from RattleOwnership.Stored.World {𝓁} use ◌⇛◌
+from RattleTypes.Rules.Borrows {𝓁} use
+    as_borrow, borrow_included, ghost
+from RattleOwnership.Observations.Tracking {𝓁} use
+    follows, tracks
+from RattleOwnership.Observations {𝓁} use follows_names
+from RattleTypes.World {𝓁} use on_borrows
+from RattleTriples.Locations use offset_by
+from RattleSep.Statements.Steps {𝓁} use
+    computing, returning, rewriting
+from Rattle.core.specs.Lemmas.Objects.ObjectSteps {𝓁} use past_words
+from RattleSep.Statements.Scalars use usize_result
+
+mod _ ⦃R : Resources⦄ ⦃S : Setting⦄ where
+  in_both : (α ω β : Lifetime) → included α ω ∗ included α β ⊢ included α (meet ω β)
+  in_both α ω β =
+      mono (included_meet _ _) (included_shorter _ (meet_left α ω) ⨾ included_meet _ _)
+      ⨾ included_trans _ _ _
+      ⨾ included_longer _
+          (⊑_meet (⊑_trans (meet_left (meet α ω) β) (meet_right α ω)) (meet_right (meet α ω) β))
+
+  abbrev follows_one : (γ ε : ℕ) → (Model → Model) → Assertion
+  follows_one γ ε F = follows γ [ ε ] λ xs. F (only_part xs)
+
+  has_followed : (γ ε : ℕ) (F : Model → Model) (w : Model)
+      → follows_one γ ε F ∗ ended_with ε w ⊢ tracks γ (F w)
+  has_followed γ ε F w = mono itself alone ⨾ tracks_follow_ended γ [ ε ] (λ xs. F (only_part xs)) [ w ]
+
+  follows_at_last : (γ ε : ℕ) (F : Model → Model)
+      → ((x y : Model) → x ≡ y → F x ≡ F y)
+      → γ < ε
+      → follows_one γ ε F ⊢ observed λ π. π γ ≡ F (π ε)
+  follows_at_last γ ε F same later =
+      follows_ends γ [ ε ] (λ xs. F (only_part xs)) λ _ _ agrees. same _ _ (agrees ε later)
+
+mod _ ⦃R : Resources⦄ ⦃S : Setting⦄ ⦃B : HasBuiltins⦄ ⦃A : HasSlices⦄ where
+  abbrev pub front_of : (n : ℕ) → Model → Model
+  front_of n w = listed (take n (unlisted w))
+
+  abbrev pub rear_of : (n : ℕ) → Model → Model
+  rear_of n w = listed (drop n (unlisted w))
+
+  arrays_split : (n k : ℕ) (p : Pointer) (w : Model)
+      → IsArrayAt Byte (n + k) p
+      → place (Bytes (n + k)) w p
+        ⊢ place (Bytes n) (front_of n w) p ∗ place (Bytes k) (rear_of n w) (element_at Byte p n)
+  arrays_split n k p w is = by do
+    from [ "place" ]
+    let ms = unlisted w
+    facts ← learn [ "place" ] (array_facts Byte (n + k) w p)
+    let front : length (take n ms) ≡ n = omega (length-take n ms, facts.0.1)
+    let rear : length (drop n ms) ≡ k = omega (length-drop n ms, facts.0.1)
+    have [ "place" ] [ "front", "rear" ] (
+        array_places Byte (n + k) w p
+        ⨾ along (places Byte p) (sym (take-append-drop n ms))
+        ⨾ places_split Byte p (take n ms) (drop n ms))
+    exact [ "front", "rear" ] (
+        mono (places_array Byte (take n ms) (front_array Byte is n omega) front) (
+          along (λ it. places Byte (element_at Byte p it) (drop n ms)) front
+          ⨾ places_array Byte (drop n ms) (run_place is n k omega) rear))
+
+  arrays_joined : (n k : ℕ) (p : Pointer) (x y : Model)
+      → IsArrayAt Byte (n + k) p
+      → place (Bytes n) x p ∗ place (Bytes k) y (element_at Byte p n)
+        ⊢ place (Bytes (n + k)) (listed (unlisted x ++ unlisted y)) p
+  arrays_joined n k p x y is = by do
+    from [ "front", "rear" ]
+    one ← learn [ "front" ] (array_facts Byte n x p)
+    two ← learn [ "rear" ] (array_facts Byte k y (element_at Byte p n))
+    exact [ "front", "rear" ] (
+        mono (array_places Byte n x p) (
+          array_places Byte k y (element_at Byte p n)
+          ⨾ along (λ it. places Byte (element_at Byte p it) (unlisted y)) (sym one.0.1))
+        ⨾ places_join Byte p (unlisted x) (unlisted y)
+        ⨾ places_array Byte (unlisted x ++ unlisted y) is
+            (omega (length-append (unlisted x) (unlisted y), one.0.1, two.0.1)))
+
+  pub mut_join : {κ : Lifetime} (τ : Token) (n k γ δ : ℕ) (x y : Model) (p : Pointer)
+      → τ.lifetime ⊑ κ
+      → IsArrayAt Byte (n + k) p
+      → own (Mut κ (Bytes n)) (mut γ x) (ptr p) ∗ own (Mut κ (Bytes k)) (mut δ y) (ptr (element_at Byte p n))
+          ∗ alive τ
+        ⇛ exists λ (ε : ℕ).
+          own (Mut κ (Bytes (n + k))) (mut ε (listed (unlisted x ++ unlisted y))) (ptr p)
+          ∗ observed (λ π. (π γ ≡ front_of n (π ε)) × (π δ ≡ rear_of n (π ε)))
+          ∗ alive τ
+  unfolding opened_mut RattleTypes.Stored.Borrows.opened
+  mut_join {κ} τ n k γ δ x y p lasts is = by do
+    begin [ "front", "rear", "alive" ]
+    let q = element_at Byte p n
+    let σ = halved τ
+    let Whole = Bytes (n + k)
+    let One = freferent (Bytes n) γ p
+    let Two = freferent (Bytes k) δ q
+    have [ "alive" ] [ "one", "two" ] (alive_split τ)
+    update [ "front", "one" ] [ "one", "x" ] (mut_open emp σ (Bytes n) γ x (ptr p) lasts)
+    update [ "rear", "two" ] [ "two", "y" ] (mut_open emp σ (Bytes k) δ y (ptr q) lasts)
+    have [ "x", "y" ] [ "place" ] (arrays_joined n k p x y is)
+    let whole = listed (unlisted x ++ unlisted y)
+    have [ "one" ] [ "one", "one_name" ] itself
+    have [ "two" ] [ "two", "two_name" ] itself
+    s ← obtain "one" itself
+    t ← obtain "two" itself
+    u ← obtain "one_name" itself
+    w ← obtain "two_name" itself
+    have [ "one" ] [ "one_lasts", "one_owed", "one_step" ] itself
+    have [ "two" ] [ "two_lasts", "two_owed", "two_step" ] itself
+    let ω = meet s.0 t.0
+    let age = suc (s.2 + t.2)
+    -- The new name, which both old ones follow.
+    update [] [ "name" ] (ghost _ (new_tracker_after (γ + δ) whole))
+    z ← obtain "name" itself
+    let ε = z.0
+    have [ "name" ] [ "mine", "theirs" ] itself
+    update [ "one_name" ] [ "one_link", "one_follows" ]
+        (tracks_link _ _ _ (follows_names [ ε ] λ xs. front_of n (only_part xs)))
+    update [ "two_name" ] [ "two_link", "two_follows" ]
+        (tracks_link _ _ _ (follows_names [ ε ] λ xs. rear_of n (only_part xs)))
+    -- The new loan. When it ends, its lender has what both old loans need.
+    have [ "place", "theirs" ] [ "referent" ] (there_is (λ m. place Whole m p ∗ tracks ε m) whole)
+    update [ "referent" ] [ "loan", "back" ] (ghost _ (make_loan age ω (freferent Whole ε p)))
+    have [ "back", "one_follows", "two_follows" ] [ "back" ] (
+        mono (lender_waits age ω (freferent Whole ε p)) itself
+        ⨾ eventually_then {Q = mean One ∗ mean Two} age ω (mean (freferent Whole ε p)) _ (
+            by do
+              from [ "_", "place", "one", "two" ]
+              v ← obtain "place" itself
+              have [ "place" ] [ "place", "ended" ] itself
+              have [ "ended" ] [ "ended", "copy" ] (tracks_ends ε v ⨾ observed_twice _)
+              have [ "one", "ended" ] [ "one" ] (has_followed γ ε (front_of n) v)
+              have [ "two", "copy" ] [ "two" ] (has_followed δ ε (rear_of n) v)
+              have [ "place" ] [ "front", "rear" ] (arrays_split n k p v is)
+              exact [ "front", "one", "rear", "two" ] (
+                  assoc' _ _ _ ⨾ mono (choosing _ (front_of n v) itself) (choosing _ (rear_of n v) itself))))
+    update [ "back" ] [ "first", "second" ] (on_borrows _ (on_loans (split_promise age ω One Two)))
+    have [ "first" ] [ "first" ] (eventually_younger ω (mean One) (suc s.2) age omega)
+    have [ "second" ] [ "second" ] (eventually_younger ω (mean Two) (suc t.2) age omega)
+    update [ "one_owed", "first" ] [ "_", "one" ]
+        (on_borrows _ (on_loans (loan_close_late s.2 One s.1 (meet_left s.0 t.0))))
+    update [ "two_owed", "second" ] [ "_", "two" ]
+        (on_borrows _ (on_loans (loan_close_late t.2 Two t.1 (meet_right s.0 t.0))))
+    update [ "one_step", "one" ] [ "one" ] (on_borrows _ (resuming _))
+    update [ "two_step", "two" ] [ "two" ] (on_borrows _ (resuming _))
+    have [ "one", "two" ] [ "alive" ] (alive_join τ)
+    have [ "one_lasts", "two_lasts", "loan" ] [ "loan" ] (
+        assoc' _ _ _
+        ⨾ mono (in_both κ s.0 t.0) (as_borrow ω (freferent Whole ε p))
+        ⨾ borrow_included κ ω (freferent Whole ε p))
+    have [ "mine", "loan" ] [ "whole" ] (mut_in κ Whole (mut ε whole) (ptr p))
+    have [ "one_link", "two_link" ] [ "ends" ] (
+        mono
+          (follows_at_last γ ε (front_of n) (λ _ _ e. ap (front_of n) e) (omega z.1))
+          (follows_at_last δ ε (rear_of n) (λ _ _ e. ap (rear_of n) e) (omega z.1))
+        ⨾ observed_both _ _)
+    finish [ "whole", "ends", "alive" ] (choosing _ ε itself)
+
+mod _ ⦃R : Resources⦄ ⦃S : Setting⦄ where
+  pub block-impl-Piece-join-by_hand : goals.block-impl-Piece-join
+  block-impl-Piece-join-by_hand G B x uses met _ =
+      let used = goals.block-impl-Piece-join-uses in
+      let K = known_by G B.callees used uses in
+      implementing_plain src.block-impl-Piece-join [] contracts.block-impl-Piece-join-contract none B x
+        K refl refl
+        λ no_limit (a, _) τ t lasts suits. do
+          let instance unlimited = no_limit
+          let instance calm = entered B t suits
+          let instance builtins = G.runtime.builtins
+          let instance slices = slices_used G B.callees used uses refl
+          let has = use_among G B.callees used uses
+          let κ = a.ghost.0 0
+          let in_use : τ.lifetime ⊑ κ = ⊑_trans lasts (meet_left κ _)
+          let m = left_of a.models
+          let home = left_of (right_of (right_of a.models))
+          let self = first_value a.values
+          let next = left_of (right_of a.models)
+          let after = first_value (other_values a.values)
+          let block = first_value (other_values (other_values a.values))
+          have [ "pre" ] [ "arguments", "requires" ] itself
+          have [ "arguments" ] [ "piece", "next", "block", "_" ] itself
+          asked ← learn [ "requires" ] (asked_possible _)
+          let same_home : left_of m ≡ home = asked.1.0.unnamed-1
+          have [ "block" ] [ "block" ] (ref_out κ types.block-Block-name home block)
+          update [ "block", "alive" ] [ "included", "alive" ]
+              (look_block τ home (pointer_of block) (has contracts.block-Block-ownership refl) in_use)
+          update [ "included", "alive" ] [ "alive" ] (on_borrows _ (extend [ atom_of home ] τ in_use))
+          s ← obtain "alive" itself
+          have [ "alive" ] [ "alive", "step" ] itself
+          let σ = s.0
+          let in_atom = subst (λ h. σ.lifetime ⊑ [ atom_of h ]) (sym same_home) s.1
+          let is_piece =
+              without_parameters types.block-Piece-head piece_definition
+                (has contracts.block-Piece-ownership refl)
+          z ← obtain "piece" (owned_out is_piece Piece m self)
+          let count = z.0
+          let at = at_of m
+          have [ "piece" ] [ "loan", "follows" ] itself
+          let from = number_of (left_of (right_of m))
+          let ms = unlisted (bytes_in m)
+          let left = left_of m
+          y ← obtain "next" (owned_out is_piece Piece next after)
+          have [ "next" ] [ "rear", "rear_follows" ] itself
+          let more = y.0
+          let same_block : left_of next ≡ left = asked.1.0.unnamed-2 ∙ sym same_home
+          update [ "loan", "alive" ] [ "both" ]
+              (mut_array_facts emp σ Byte count z.1 (bytes_in m) (ptr at) in_atom)
+          facts ← obtain "both" itself
+          have [ "both" ] [ "loan", "alive" ] itself
+          let beside : number_of (left_of (right_of next)) ≡ from + count =
+              omega (asked.1.0.unnamed-3, facts.0.1, length-map (unlisted (bytes_in m)) number_of)
+          let ns = unlisted (bytes_in next)
+          let total = count + more
+          let is_part = z.4
+          let inside : from + total ≤ size_of left = omega (beside, y.4.0, ap size_of same_block)
+          let one = byte_size
+          let at_rear : offset_by (start_of (left_of next)) (number_of (left_of (right_of next))) ≡ element_at Byte at
+              count =
+              ap (λ h. offset_by (start_of h) (number_of (left_of (right_of next)))) same_block
+              ∙ same_place (start_of left) _ _ beside
+              ∙ sym (offset_twice (start_of left) from count)
+              ∙ same_place at _ _ (omega (ap (λ it. count * it) one))
+          let block_array : IsArrayAt Byte (size_of left) (start_of left) = is_part.1
+          let is_array : IsArrayAt Byte total at =
+              subst (IsArrayAt Byte total) (same_place (start_of left) _ _ (omega (ap (λ it. from * it) one)))
+                (run_place block_array from total inside)
+          have [ "rear" ] [ "rear" ] (
+              along (λ it. own (Mut [ atom_of (left_of next) ] (Bytes more)) (mut y.1 (bytes_in next)) (ptr it))
+                at_rear
+              ⨾ along (λ h. own (Mut [ atom_of h ] (Bytes more)) (mut y.1 (bytes_in next))
+                  (ptr (element_at Byte at count)))
+                same_block)
+          update [ "loan", "rear", "alive" ] [ "all" ]
+              (mut_join σ count more z.1 y.1 (bytes_in m) (bytes_in next) at in_atom is_array)
+          ε ← obtain "all" itself
+          have [ "all" ] [ "loan", "ends", "alive" ] itself
+          update [ "step", "alive" ] [ "alive" ] (on_borrows _ (resuming _))
+          let F = Follows (name_of left) from count z.1
+          let G' = Follows (name_of left) (from + count) more y.1
+          have [ "rear_follows" ] [ "rear_follows" ] (
+              along (λ h. mean (fobservation (Follows (name_of h) (number_of (left_of (right_of next))) more y.1)))
+                same_block
+              ⨾ along (λ k. mean (fobservation (Follows (name_of left) k more y.1))) beside)
+          have [ "follows", "rear_follows" ] [ "follows" ] (observed_both F G')
+          have [ "follows", "ends" ] [ "follows" ] (
+              observed_from_both {O = Follows (name_of left) from total ε} _ _ λ π both e.
+                one_follows π (name_of left) ε z.1 y.1 from count more both.0 both.1 e.0 e.1)
+          let joined = listed (ms ++ ns)
+          have [ "loan", "follows" ] [ "piece" ] (piece_in is_piece left ε from total joined (inside, is_part.1))
+          rewriting 0 refl (sym z.2)
+          rewriting 1 refl (sym y.2)
+          past_words refl
+          computing refl (usize_result total (omega (array_end Byte is_array, ap (λ it. total * it) one)))
+          past_words refl
+          returning refl
+          leaving [ "piece" ] refl (
+              choosing _ (piece_model left from joined) (with_clause λ _.
+                ap (piece_with left from) (decoded_append number_of ms ns)))

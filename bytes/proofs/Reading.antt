@@ -1,0 +1,282 @@
+-- Copyright 2026 The bytes-rattle Authors
+-- SPDX-License-Identifier: GPL-3.0-only
+
+-- `Piece::bytes` and `View::bytes`
+
+from RattleGenerated.Prelude use ThisTarget
+mod Reading {𝓁} ⦃this_target : ThisTarget⦄ where
+use Rattle.bytes.contracts {𝓁} as contracts
+use Rattle.bytes.crate.goals {𝓁} as goals
+from Rattle.bytes.crate.proofs.Looking {𝓁} use Piece, View, at_of, bytes_in, look_block, look_piece, look_view,
+    parts_of_slice
+use Rattle.bytes.crate.src
+from Rattle.bytes.specs.Block use Byte, Bytes, atom_of
+use Rattle.bytes.types {𝓁} as types
+use Rattle.core.contracts {𝓁} as core
+from RattleContracts.Steps {𝓁, 𝓁} use leaving
+from RattleSpecs.Contract {𝓁} use the_logic
+from RattleAssertions.Assertion {𝓁} use
+    Resources, emp
+from RattleOwnership.Setting {𝓁} use
+    Setting, the_base, the_declarations, the_lifetimes, the_machine, the_notes
+from std.List use
+    [], map, ◌∷◌
+from Rattle.core.specs.Lemmas.Written use
+    asked_possible, with_clause
+from Rattle.core.specs.Lemmas.Steps.Entering {𝓁} use
+    entered, passed_on
+from RattleOwnership.Values use FieldValues, a_usize, first_value, int_type, other_values, pointer_of, raw_pointer_type
+from RattleSpecs.Proofs.SepScript {𝓁} use
+    have, update, ◌>>=◌, ◌>>◌
+from Rattle.core.specs.Lemmas.Steps.Unlimited {𝓁} use implementing_plain
+from RattleSpecs.Proofs.SepAssertion {𝓁} use
+    add_emp, along, itself, mono, ◌⨾◌
+from RattleStatements.Proofs.Calls {𝓁} use known_by
+from RattleSep.Obtaining use learn
+from RattleOwnership.Model use
+    left_of, listed, number, number_of, right_of, unlisted
+from RattleTypes.Lifetime use
+    meet_left, ⊑_meet
+from std.Option use none
+from RattleSpecs.Proofs.SepObtaining use obtain
+from RattleTypes.Builtin.Shared {𝓁} use
+    read_close, read_open, ref_out
+from std.Path use
+    ap, refl, subst, sym, ◌∙◌, ◌≡◌
+from Rattle.core.specs.Lemmas.Unsafe.Slices {𝓁} use
+    slice_parts, slices_used
+from RattleTyping.Givens {𝓁} use use_among
+from RattleOwnership.Proofs.Lifetime use
+    ⊑_static, ⊑_trans
+from RattleOwnership.Lifetime use
+    meet, ◌⊑◌
+from RattleTypes.Rules.Inclusion {𝓁} use
+    extend, included_meet, included_twice
+from RattleOwnership.Stored.Setting {𝓁} use included
+from RattleSep.Statements.Effects {𝓁} use known_variant
+from RattleSep.Statements.Accesses {𝓁} use loading
+from RattleTypes.Slice.Arrays {𝓁} use look_array
+from RattleTypes.World {𝓁} use on_borrows
+from RattleOwnership.Place {𝓁} use points
+from RattleSep.Places.Fields {𝓁} use
+    fields_points, points_fields
+from RattleLanguage.Value use
+    ptr, to_values
+from RattleSep.Script {𝓁} use resuming
+from RattleTypes.Rules.Ownership {𝓁} use shared_included
+from RattleSep.Statements.Scalars use usize_type
+from RattleSep.Statements.Steps {𝓁} use
+    assigning, returning
+from Rattle.core.specs.Lemmas.Steps.ByHand {𝓁} use
+    and_scalar, calls_down, only_starred, rewriting_latest, the_callee, typing_latest
+from RattleStatements.Use {𝓁} use calls_function
+from Rattle.core.specs.Lemmas.Tokens {𝓁} use
+    for_ever, outliving
+from RattleOwnership.Formula {𝓁} use fpoints
+from RattleSpecs.Proofs.SepQuantifiers use
+    choosing, give
+from Rattle.core.specs.Lemmas.Steps.Invoking use invoking
+from native.List use length
+from RattleOwnership.References use scalar_model
+from RattleLanguage.Syntax use u8
+from RattleOwnership.Source {𝓁} use unsigned_source
+from Rattle.core.specs.Lemmas.Steps.Allowances {𝓁} use asking_no_more
+from RattleContracts.Forms.Facts use by_fact
+from RattleSep.Places.Typing use declared_variants
+from RattleOwnership.Meaning {𝓁} use own
+from Rattle.core.specs.Lemmas.Objects.ObjectSteps {𝓁} use past_words
+from RattleLanguage.Types use to_args
+from RattleTypes.Slice.Elements {𝓁} use
+    shared_places_included, unlisted_listed
+
+mod _ ⦃R : Resources⦄ ⦃S : Setting⦄ where
+  pub block-impl-Piece-bytes-by_hand : goals.block-impl-Piece-bytes
+  block-impl-Piece-bytes-by_hand G B x uses met _ =
+      let used = goals.block-impl-Piece-bytes-uses in
+      let K = known_by G B.callees used uses in
+      implementing_plain src.block-impl-Piece-bytes [] contracts.block-impl-Piece-bytes-contract none B x
+        K refl refl
+        λ no_limit (a, _) τ t lasts suits. do
+          let instance unlimited = no_limit
+          let instance calm = entered B t suits
+          let instance builtins = G.runtime.builtins
+          let instance slices = slices_used G B.callees used uses refl
+          let has = use_among G B.callees used uses
+          let κ = a.ghost.0 0
+          let in_use : τ.lifetime ⊑ κ = ⊑_trans lasts (meet_left κ _)
+          let m = left_of a.models
+          let home = left_of (right_of a.models)
+          let self = first_value a.values
+          let l = pointer_of self
+          let block = first_value (other_values a.values)
+          have [ "pre" ] [ "arguments", "requires" ] itself
+          have [ "arguments" ] [ "piece", "block", "_" ] itself
+          asked ← learn [ "requires" ] (asked_possible _)
+          let same_home : left_of m ≡ home = asked.1.0
+          have [ "piece" ] [ "piece" ] (ref_out κ types.block-Piece-name m self)
+          have [ "block" ] [ "block" ] (ref_out κ types.block-Block-name home block)
+          update [ "block", "alive" ] [ "included", "alive" ]
+              (look_block τ home (pointer_of block) (has contracts.block-Block-ownership refl) in_use)
+          have [ "included" ] [ "included", "copy" ] (included_twice κ [ atom_of home ])
+          update [ "copy", "alive" ] [ "alive" ] (on_borrows _ (extend [ atom_of home ] τ in_use))
+          s ← obtain "alive" itself
+          have [ "alive" ] [ "alive", "step" ] itself
+          let σ = s.0
+          let in_atom = subst (λ h. σ.lifetime ⊑ [ atom_of h ]) (sym same_home) s.1
+          let within : σ.lifetime ⊑ κ = ⊑_trans s.2 in_use
+          update [ "piece", "alive" ] [ "piece", "alive" ]
+              (look_piece σ m l (has contracts.block-Piece-ownership refl) within in_atom)
+          z ← obtain "piece" itself
+          have [ "piece" ] [ "fields", "bytes" ] itself
+          let start = at_of m
+          let count = z.1
+          have [ "included", "bytes" ] [ "bytes" ] (
+              mono
+                (included_meet κ [ atom_of home ]
+                  ⨾ along (λ h. included κ (meet κ [ atom_of h ])) (sym same_home))
+                itself
+              ⨾ shared_included (Bytes count) _ _ _ _)
+          update [ "bytes", "alive" ] [ "bytes", "alive" ] (look_array Byte count σ (bytes_in m) start within)
+          is_array ← obtain "bytes" itself
+          facts ← obtain "bytes" itself
+          update [ "step", "alive" ] [ "alive" ] (on_borrows _ (resuming _))
+          update [ "fields", "alive" ] [ "fields" ] (read_open emp τ Piece l z.0 in_use)
+          q ← obtain "fields" itself
+          let piece_fields = known_variant {types = [ raw_pointer_type, usize_type ]} K Piece 0 refl
+          let values : FieldValues [ raw_pointer_type, usize_type ] = (ptr start, (a_usize count, tt))
+          have [ "fields" ] [ "opened", "start", "len", "rest" ]
+              (mono itself (along (points Piece q l) (sym z.2) ⨾ points_fields q l piece_fields values))
+          loading _ _ "start" refl itself
+          assigning refl
+          loading _ _ "len" refl itself
+          have [ "start", "len", "rest" ] [ "fields" ]
+              (fields_points q l piece_fields values ⨾ along (points Piece q l) z.2)
+          update [ "opened", "fields" ] [ "alive" ] (read_close emp κ τ (fpoints Piece q l z.0))
+          let ms = unlisted (bytes_in m)
+          let counted : a_usize count ≡ a_usize (length ms) = ap a_usize (sym facts.0.1)
+          rewriting_latest refl counted
+          let are_parts = parts_of_slice (bytes_in m) start count is_array.not_null facts
+          let f = core.slice-from_raw_parts-contract
+          _ ←
+              invoking τ t
+                (the_callee G B f (record { T = unsigned_source u8; T-lives = [] })
+                  (has (calls_function f) refl) (tt, (for_ever, (record { satisfied = by_fact ⊑_static }, tt))))
+                (record {
+                  ghost = (λ _. κ, record { lower = record { models = ms } });
+                  models = listed [ scalar_model (ptr start), number (length ms) ];
+                  values = to_values [ ptr start, a_usize (length ms) ];
+                },
+                  tt)
+                [ "bytes" ] "slice" refl (⊑_meet in_use ⊑_static) (passed_on B t _ suits)
+                (calls_down B 1)
+                (add_emp
+                  ⨾ mono (give are_parts) itself
+                  ⨾ only_starred
+                      (and_scalar G _ (ptr start) (and_scalar G _ (a_usize (length ms)) itself))
+                      λ _. outliving (⊑_static, tt) (asking_no_more B.wanted (record { lower = refl })))
+          o ← obtain "slice" itself
+          have [ "slice" ] [ "slice", "_", "model" ] itself
+          _ ← obtain "slice" itself
+          is_model ← obtain "model" itself
+          typed ← typing_latest refl
+          let (is_slice, _) =
+              slice_parts
+                (declared_variants (K.has_types core.slice-RefSlice-head.id _ refl)
+                  (to_args [ int_type u8 ]) refl)
+                typed
+          rewriting_latest refl is_slice
+          past_words refl
+          returning refl
+          leaving [ "slice" ] refl (
+              choosing _ o.0 (
+                along (own _ o.0) is_slice
+                ⨾ with_clause λ _. ap (map number_of) (ap unlisted is_model ∙ unlisted_listed ms)))
+
+  pub block-impl-View-bytes-by_hand : goals.block-impl-View-bytes
+  block-impl-View-bytes-by_hand G B x uses met _ =
+      let used = goals.block-impl-View-bytes-uses in
+      let K = known_by G B.callees used uses in
+      implementing_plain src.block-impl-View-bytes [] contracts.block-impl-View-bytes-contract none B x
+        K refl refl
+        λ no_limit (a, _) τ t lasts suits. do
+          let instance unlimited = no_limit
+          let instance calm = entered B t suits
+          let instance builtins = G.runtime.builtins
+          let instance slices = slices_used G B.callees used uses refl
+          let has = use_among G B.callees used uses
+          let κ = a.ghost.0 0
+          let in_use : τ.lifetime ⊑ κ = ⊑_trans lasts (meet_left κ _)
+          let m = left_of a.models
+          let home = left_of (right_of a.models)
+          let self = first_value a.values
+          let l = pointer_of self
+          let block = first_value (other_values a.values)
+          have [ "pre" ] [ "arguments", "requires" ] itself
+          have [ "arguments" ] [ "piece", "block", "_" ] itself
+          asked ← learn [ "requires" ] (asked_possible _)
+          let same_home : left_of m ≡ home = asked.1.0
+          have [ "piece" ] [ "piece" ] (ref_out κ types.block-View-name m self)
+          have [ "block" ] [ "block" ] (ref_out κ types.block-Block-name home block)
+          update [ "block", "alive" ] [ "included", "alive" ]
+              (look_block τ home (pointer_of block) (has contracts.block-Block-ownership refl) in_use)
+          update [ "piece", "alive" ] [ "piece", "alive" ]
+              (look_view τ m l (has contracts.block-View-ownership refl) in_use)
+          z ← obtain "piece" itself
+          have [ "piece" ] [ "fields", "bytes" ] itself
+          let start = z.1
+          let count = z.2
+          let bytes = right_of m
+          facts ← obtain "bytes" itself
+          have [ "included", "bytes" ] [ "bytes" ] (
+              mono (along (λ h. included κ [ atom_of h ]) (sym same_home)) itself
+              ⨾ shared_places_included Byte κ _ _ _)
+          update [ "fields", "alive" ] [ "fields" ] (read_open emp τ View l z.0 in_use)
+          q ← obtain "fields" itself
+          let piece_fields = known_variant {types = [ raw_pointer_type, usize_type ]} K View 0 refl
+          let values : FieldValues [ raw_pointer_type, usize_type ] = (ptr start, (a_usize count, tt))
+          have [ "fields" ] [ "opened", "start", "len", "rest" ]
+              (mono itself (along (points View q l) (sym z.3) ⨾ points_fields q l piece_fields values))
+          loading _ _ "start" refl itself
+          loading _ _ "len" refl itself
+          have [ "start", "len", "rest" ] [ "fields" ]
+              (fields_points q l piece_fields values ⨾ along (points View q l) z.3)
+          update [ "opened", "fields" ] [ "alive" ] (read_close emp κ τ (fpoints View q l z.0))
+          let ms = unlisted (bytes)
+          let counted : a_usize count ≡ a_usize (length ms) = ap a_usize (sym facts.0.1)
+          rewriting_latest refl counted
+          let are_parts = parts_of_slice (bytes) start count z.4 facts
+          let f = core.slice-from_raw_parts-contract
+          _ ←
+              invoking τ t
+                (the_callee G B f (record { T = unsigned_source u8; T-lives = [] })
+                  (has (calls_function f) refl) (tt, (for_ever, (record { satisfied = by_fact ⊑_static }, tt))))
+                (record {
+                  ghost = (λ _. κ, record { lower = record { models = ms } });
+                  models = listed [ scalar_model (ptr start), number (length ms) ];
+                  values = to_values [ ptr start, a_usize (length ms) ];
+                },
+                  tt)
+                [ "bytes" ] "slice" refl (⊑_meet in_use ⊑_static) (passed_on B t _ suits)
+                (calls_down B 1)
+                (add_emp
+                  ⨾ mono (give are_parts) itself
+                  ⨾ only_starred
+                      (and_scalar G _ (ptr start) (and_scalar G _ (a_usize (length ms)) itself))
+                      λ _. outliving (⊑_static, tt) (asking_no_more B.wanted (record { lower = refl })))
+          o ← obtain "slice" itself
+          have [ "slice" ] [ "slice", "_", "model" ] itself
+          _ ← obtain "slice" itself
+          is_model ← obtain "model" itself
+          typed ← typing_latest refl
+          let (is_slice, _) =
+              slice_parts
+                (declared_variants (K.has_types core.slice-RefSlice-head.id _ refl)
+                  (to_args [ int_type u8 ]) refl)
+                typed
+          rewriting_latest refl is_slice
+          past_words refl
+          returning refl
+          leaving [ "slice" ] refl (
+              choosing _ o.0 (
+                along (own _ o.0) is_slice
+                ⨾ with_clause λ _. ap (map number_of) (ap unlisted is_model ∙ unlisted_listed ms)))

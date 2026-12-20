@@ -1,0 +1,12 @@
+{
+  "name": "bytes-rattle",
+  "version": "0.1.0",
+  "description": "Use bytes-rattle, proved byte buffers in Rattle: Bytes and BytesMut that share memory without copying, and Buf and BufMut for integers.",
+  "author": {
+    "name": "jiayaoqijia",
+    "url": "https://github.com/jiayaoqijia"
+  },
+  "license": "GPL-3.0-only",
+  "homepage": "https://github.com/jiayaoqijia/bytes-rattle",
+  "repository": "https://github.com/jiayaoqijia/bytes-rattle"
+}

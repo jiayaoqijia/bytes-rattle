@@ -1,0 +1,15 @@
+{
+  "name": "bytes-rattle",
+  "owner": {
+    "name": "jiayaoqijia",
+    "url": "https://github.com/jiayaoqijia"
+  },
+  "description": "Use bytes-rattle, proved byte buffers in Rattle: Bytes and BytesMut that share memory without copying, and Buf and BufMut for integers.",
+  "plugins": [
+    {
+      "name": "bytes-rattle",
+      "source": "./",
+      "description": "Use bytes-rattle, proved byte buffers in Rattle: Bytes and BytesMut that share memory without copying, and Buf and BufMut for integers."
+    }
+  ]
+}

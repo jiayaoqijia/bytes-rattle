@@ -1,0 +1,130 @@
+-- Copyright 2026 The bytes-rattle Authors
+-- SPDX-License-Identifier: GPL-3.0-only
+
+-- `Drop for Block`
+
+from RattleGenerated.Prelude use ThisTarget
+mod Dropping {𝓁} ⦃this_target : ThisTarget⦄ where
+from Prim.Native.Nat use ◌-◌
+use Rattle.alloc.contracts {𝓁} as alloc
+use Rattle.bytes.contracts {𝓁} as contracts
+use Rattle.bytes.crate.goals {𝓁} as goals
+from Rattle.bytes.crate.proofs.Laws {𝓁} use bytes_back
+use Rattle.bytes.crate.src
+from Rattle.bytes.specs.Block use Byte, atom_of, block_definition, name_of, size_of
+use Rattle.bytes.types {𝓁} as types
+from RattleContracts.Steps {𝓁, 𝓁} use leaving
+from RattleSpecs.Contract {𝓁} use the_logic
+from RattleAssertions.Assertion {𝓁} use Resources
+from RattleOwnership.Setting {𝓁} use
+    Setting, the_base, the_declarations, the_lifetimes, the_machine, the_notes
+from RattleOwnership.Values use
+    a_usize, non_null_type
+from RattleSpecs.Proofs.SepAssertion {𝓁} use
+    alone, along, itself, mono, ◌⨾◌
+from RattleSep.Statements.Scalars use
+    as_raw, usize_type
+from RattleOwnership.Name {𝓁} use concrete_of
+from Rattle.core.specs.Lemmas.Steps.Entering {𝓁} use
+    entered, passed_on
+from RattleSpecs.Proofs.SepScript {𝓁} use
+    have, update, ◌>>=◌, ◌>>◌
+from Rattle.core.specs.Lemmas.Steps.Unlimited {𝓁} use implementing_plain
+from RattleStatements.Proofs.Calls {𝓁} use known_by
+from RattleSep.Statements.Effects {𝓁} use
+    addressing, known_variant
+from RattleSep.Obtaining use learn
+from RattleOwnership.Model use
+    left_of, nil
+from Rattle.core.specs.Lemmas.Steps.ByHand {𝓁} use
+    and_scalar, asking_only, calls_down, finding, naming_pointer, nth_pointer, only_starred, scalar_owned, scalars,
+        the_callee
+from std.Option use none
+from RattleSpecs.Proofs.SepObtaining use obtain
+from Rattle.core.specs.Lemmas.Steps.Wrappers {𝓁} use
+    owned_out, without_parameters
+from RattleOwnership.Place {𝓁} use points
+from RattleSep.Places.Fields {𝓁} use
+    fields_points, points_fields
+from RattleSep.Places.Laws {𝓁} use
+    points_place, points_room
+from RattleLanguage.Value use
+    Value, ptr
+from std.Path use
+    refl, sym
+from Rattle.core.specs.Lemmas.Unsafe.Memory {𝓁} use
+    rooms, rooms_join
+from Rattle.core.specs.Lemmas.Unsafe.Slices {𝓁} use slices_used
+from RattleContracts.Witness {𝓁} use unpinned
+from RattleTyping.Givens {𝓁} use use_among
+from RattleAssertions.Shares use whole
+from std.List use
+    [], ◌∷◌
+from RattleStatements.Use {𝓁} use calls_function
+from Rattle.core.specs.Lemmas.Steps.Invoking use invoking
+from RattleSep.Statements.Accesses {𝓁} use loading
+from RattleSep.Statements.Copies {𝓁} use past_copies
+from RattleSep.Statements.Steps {𝓁} use returning
+from RattleLanguage.Syntax use u8
+from RattleOwnership.Source {𝓁} use unsigned_source
+from RattleOwnership.Proofs.Lifetime use ⊑_static
+from RattleSpecs.Proofs.SepQuantifiers use choosing
+from Rattle.core.specs.Lemmas.Written use with_clause
+
+mod _ ⦃R : Resources⦄ ⦃S : Setting⦄ where
+  pub block-impl-Drop-for-Block-drop-by_hand : goals.block-impl-Drop-for-Block-drop
+  block-impl-Drop-for-Block-drop-by_hand G B x uses met _ =
+      let used = goals.block-impl-Drop-for-Block-drop-uses in
+      let K = known_by G B.callees used uses in
+      implementing_plain src.block-impl-Drop-for-Block-drop []
+        contracts.block-impl-Drop-for-Block-drop-contract none B x K refl refl
+        λ no_limit g τ t lasts suits. do
+          let instance unlimited = no_limit
+          let instance calm = entered B t suits
+          let instance builtins = G.runtime.builtins
+          let instance slices = slices_used G B.callees used uses refl
+          let has = use_among G B.callees used uses
+          let block = concrete_of types.block-Block-name
+          let is_block =
+              without_parameters types.block-Block-head block_definition
+                (has contracts.block-Block-ownership refl)
+          let l = nth_pointer g.0.values 0
+          let home = left_of g.0.models
+          let size = size_of home
+          let block_fields = known_variant {types = [ non_null_type, usize_type, usize_type ]} K block 0 refl
+          naming_pointer 0 refl as_raw
+          have [ "pre" ] [ "block", "requires" ] itself
+          have [ "block" ] [ "block", "_" ] itself
+          v ← obtain "block" (unpinned _ _ _ _ (has contracts.block-Block-ownership refl) λ _. refl)
+          have [ "block" ] [ "place", "block" ] itself
+          is_place ← learn [ "place" ] (points_place _ _ _ _)
+          z ← obtain "block" (owned_out is_block block home v)
+          have [ "block" ] [ "atom", "lender", "rooms", "allocation" ] itself
+          let start = z.0
+          let capacity = z.1
+          have [ "place" ] [ "start", "len", "capacity", "rest" ] (
+              along (points block whole l) (sym z.2)
+              ⨾ points_fields whole l block_fields (ptr start, (a_usize size, (a_usize capacity, tt))))
+          update [ "atom", "lender" ] [ "bytes" ] (bytes_back size (atom_of home) (name_of home) start)
+          have [ "bytes", "rooms" ] [ "rooms" ] (
+              rooms_join Byte start size (capacity - size)
+              ⨾ along (rooms Byte start) (omega z.5))
+          addressing refl is_place
+          loading _ _ "start" refl itself
+          loading _ _ "capacity" refl itself
+          let deallocate = alloc.alloc-deallocate-contract
+          _ ←
+              invoking τ t
+                (the_callee G B deallocate (record { T = unsigned_source u8 })
+                  (has (calls_function deallocate) refl) (finding G B met))
+                (scalars [ ptr start, a_usize capacity ]) [ "rooms", "allocation" ] "_" refl ⊑_static
+                (passed_on B t _ suits) (calls_down B 1)
+                (only_starred (and_scalar G _ (ptr start) (and_scalar G _ (a_usize capacity) itself))
+                  λ _. asking_only B.wanted tt)
+          past_copies refl
+          returning refl
+          leaving [ "start", "len", "capacity", "rest" ] refl (
+              fields_points whole l block_fields (ptr start, (a_usize size, (a_usize capacity, tt)))
+              ⨾ points_room _ _ _
+              ⨾ choosing _ nil (
+                  alone ⨾ mono itself (scalar_owned G _ Value.unit) ⨾ with_clause λ _. tt))

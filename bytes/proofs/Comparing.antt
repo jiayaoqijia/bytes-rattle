@@ -1,0 +1,19 @@
+-- Copyright 2026 The bytes-rattle Authors
+-- SPDX-License-Identifier: GPL-3.0-only
+
+-- Slices of bytes compare as text does.
+mod Comparing where
+
+from Prim.Native.Nat use ℕ
+from Rattle.core.specs.Traits.Cmp use is_eq, list_eq, list_partial_cmp, nat_cmp, text_cmp, text_eq
+from Rattle.core.specs.Lemmas.Traits.Cmp use list_partial, list_ties
+from std.List use List
+from std.Option use some
+from std.Path use refl, ◌≡◌
+
+pub bytes_eq : (xs ys : List ℕ) → list_eq (λ x y. is_eq (nat_cmp x y)) xs ys ≡ text_eq xs ys
+bytes_eq xs ys = list_ties (λ x y. is_eq (nat_cmp x y)) nat_cmp (λ _ _. refl) xs ys
+
+pub bytes_partial_cmp : (xs ys : List ℕ)
+    → list_partial_cmp (λ x y. some (nat_cmp x y)) xs ys ≡ some (text_cmp xs ys)
+bytes_partial_cmp xs ys = list_partial {cmp = nat_cmp} (λ _ _. refl) xs ys

@@ -1,0 +1,42 @@
+-- Copyright 2026 The bytes-rattle Authors
+-- SPDX-License-Identifier: GPL-3.0-only
+
+-- The laws of the comparisons and the hash of `Bytes`, which are those of text.
+
+from Prim.Native.Nat use ℕ
+use Rattle.bytes.crate.impls as impls
+use Rattle.core.specs.Traits.Cmp as cmp
+use Rattle.core.specs.Traits.Hash as hash
+use Rattle.core.specs.Lemmas.Traits.Cmp as laws
+use Rattle.core.specs.Lemmas.Traits.Hash as hash_laws
+use Rattle.core.specs.Lemmas.Traits.PartialCmp as partial_laws
+from std.Bool use true
+from std.List use List, [], ◌∷◌
+from std.Option use some
+from std.Path use refl, ◌≡◌
+
+pub bytes-impl-PartialEq-for-Bytes-laws : cmp.IsPartialEquivalence impls.bytes-impl-PartialEq-for-Bytes-eq
+bytes-impl-PartialEq-for-Bytes-laws = partial_laws.of_ties laws.text_total
+
+pub bytes-impl-Eq-for-Bytes-laws : cmp.IsEquivalence impls.bytes-impl-PartialEq-for-Bytes-eq
+bytes-impl-Eq-for-Bytes-laws = laws.ties laws.text_total
+
+pub bytes-impl-PartialOrd-for-Bytes-laws :
+    cmp.IsPartialOrder impls.bytes-impl-PartialEq-for-Bytes-eq impls.bytes-impl-PartialOrd-for-Bytes-partial_cmp
+bytes-impl-PartialOrd-for-Bytes-laws = partial_laws.of_total laws.text_total
+
+pub bytes-impl-Ord-for-Bytes-total : cmp.IsTotalOrder impls.bytes-impl-Ord-for-Bytes-cmp
+bytes-impl-Ord-for-Bytes-total = laws.text_total
+
+pub bytes-impl-Ord-for-Bytes-matches_partial_cmp : (x y : List ℕ)
+    → impls.bytes-impl-PartialOrd-for-Bytes-partial_cmp x y ≡ some (impls.bytes-impl-Ord-for-Bytes-cmp x y)
+bytes-impl-Ord-for-Bytes-matches_partial_cmp = λ _ _. refl
+
+pub bytes-impl-Ord-for-Bytes-matches_eq : (x y : List ℕ)
+    → impls.bytes-impl-PartialEq-for-Bytes-eq x y ≡ cmp.is_eq (impls.bytes-impl-Ord-for-Bytes-cmp x y)
+bytes-impl-Ord-for-Bytes-matches_eq = λ _ _. refl
+
+pub bytes-impl-Hash-for-Bytes-respects_eq :
+    hash_laws.Respects impls.bytes-impl-PartialEq-for-Bytes-eq λ x. hash.slice true (λ byte. hash.bytes [ byte ]) x
+bytes-impl-Hash-for-Bytes-respects_eq = λ x y e.
+    hash_laws.by_value (λ x. hash.slice true (λ byte. hash.bytes [ byte ]) x) (hash_laws.same_text x y e)

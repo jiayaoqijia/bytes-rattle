@@ -1,0 +1,39 @@
+-- Copyright 2026 The bytes-rattle Authors
+-- SPDX-License-Identifier: GPL-3.0-only
+
+-- What callers need in their own proofs: the two halves of a split make the whole again, and a number that is put
+-- and then got is the same number.
+
+from Prim.Native.Nat use ℕ, ◌<◌, ◌^◌
+from Rattle.core.specs.Numbers.Bits use big_endian, little_endian, of_big_endian, of_little_endian
+from native.List use drop, take, take-append-drop
+from std.List use List, ◌++◌
+from std.Path use ◌≡◌
+
+-- What `split_off` keeps and what it gives, or what `split_to` gives and what it keeps.
+pub halves : (at : ℕ) (bytes : List ℕ) → take at bytes ++ drop at bytes ≡ bytes
+halves at bytes = take-append-drop at bytes
+
+pub big_again_1 : (n : ℕ) → n < 2 ^ 8 → of_big_endian (big_endian 1 n) ≡ n
+big_again_1 n fits = omega only fits
+
+pub big_again_2 : (n : ℕ) → n < 2 ^ 16 → of_big_endian (big_endian 2 n) ≡ n
+big_again_2 n fits = omega only fits
+
+pub big_again_4 : (n : ℕ) → n < 2 ^ 32 → of_big_endian (big_endian 4 n) ≡ n
+big_again_4 n fits = omega only fits
+
+pub big_again_8 : (n : ℕ) → n < 2 ^ 64 → of_big_endian (big_endian 8 n) ≡ n
+big_again_8 n fits = omega only fits
+
+pub little_again_1 : (n : ℕ) → n < 2 ^ 8 → of_little_endian (little_endian 1 n) ≡ n
+little_again_1 n fits = omega only fits
+
+pub little_again_2 : (n : ℕ) → n < 2 ^ 16 → of_little_endian (little_endian 2 n) ≡ n
+little_again_2 n fits = omega only fits
+
+pub little_again_4 : (n : ℕ) → n < 2 ^ 32 → of_little_endian (little_endian 4 n) ≡ n
+little_again_4 n fits = omega only fits
+
+pub little_again_8 : (n : ℕ) → n < 2 ^ 64 → of_little_endian (little_endian 8 n) ≡ n
+little_again_8 n fits = omega only fits

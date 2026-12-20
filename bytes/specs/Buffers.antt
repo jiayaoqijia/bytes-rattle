@@ -1,0 +1,14 @@
+-- Copyright 2026 The bytes-rattle Authors
+-- SPDX-License-Identifier: GPL-3.0-only
+
+-- What a contract sees of a `BytesMut`: its bytes, and how many it has room for without growing.
+
+from Prim.Native.Nat use ℕ
+from std.List use List
+
+pub record Buffer : Type 0 where
+  pub bytes : List ℕ
+  pub capacity : ℕ
+
+abbrev pub buffer : List ℕ → ℕ → Buffer
+buffer bytes capacity = record { bytes = bytes; capacity = capacity }
